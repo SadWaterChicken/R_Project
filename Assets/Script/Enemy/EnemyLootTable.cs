@@ -56,8 +56,9 @@ public class EnemyLootTable : MonoBehaviour
                     string cleanID = entry.itemData.itemID.Trim();
                     ItemData newItem = ItemGenerator.GenerateLoot(entry.itemData);
                     newItem.stack = quantity; // Update stack quantity
-                    
-                    if (DungeonSack.Instance != null)
+
+                    bool isDungeon = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.ToLower().Contains("dungeon");
+                    if (isDungeon && DungeonSack.Instance != null)
                     {
                         DungeonSack.Instance.AddItem(newItem);
                         Debug.Log($"[EnemyLootTable] Added {cleanID} x{quantity} to DungeonSack!");

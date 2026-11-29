@@ -191,6 +191,10 @@ public class InventoryUI : MonoBehaviour
             var forgeUi = FindAnyObjectByType<ForgeUI>();
             if (forgeUi != null && forgeUi.IsOpen)
                 forgeUi.ForceClose();
+
+            var sackUi = FindAnyObjectByType<DungeonSackUI>();
+            if (sackUi != null && sackUi.IsOpen)
+                sackUi.ForceClose();
         }
 
         visible = opening;

@@ -9,26 +9,23 @@ public class DungeonSackInput : MonoBehaviour
 
     private void Awake()
     {
-        // Ensure only one input handler toggles the dungeon sack
         if (s_Instance != null && s_Instance != this)
         {
             enabled = false;
             return;
         }
         s_Instance = this;
+        ResolveUI();
+    }
 
-        // Prefer explicit reference on DungeonSack singleton when set
-        if (ui == null)
-            ui = DungeonSack.Instance?.dungeonSackUIReference;
+    private void ResolveUI()
+    {
+        if (ui != null) return;
+        if (DungeonSack.Instance != null && DungeonSack.Instance.dungeonSackUIReference != null)
+            ui = DungeonSack.Instance.dungeonSackUIReference;
 
-        // Otherwise find it even if the UI object starts inactive
-#if UNITY_2023_1_OR_NEWER
         if (ui == null)
-            ui = Object.FindAnyObjectByType<DungeonSackUI>();
-#else
-        if (ui == null)
-            ui = FindObjectOfType<DungeonSackUI>(true);
-#endif
+            ui = Object.FindAnyObjectByType<DungeonSackUI>(FindObjectsInactive.Include);
     }
 
     private void OnDestroy()
@@ -38,9 +35,9 @@ public class DungeonSackInput : MonoBehaviour
 
     private void Update()
     {
-        // Using KeyCode.U for Dungeon Sack toggle (as requested)
         if (Input.GetKeyDown(KeyCode.U))
         {
+            ResolveUI();
             if (ui == null)
             {
                 Debug.LogWarning("[DungeonSackInput] DungeonSackUI reference not found.");

@@ -51,7 +51,6 @@ public class DungeonSack : MonoBehaviour
             sackedItems.Add(clonedItem);
         }
 
-        dungeonSackUIReference?.Refresh();
         OnSackChanged?.Invoke();
         SaveSack(); // Lưu vào Json
     }
@@ -86,16 +85,20 @@ public class DungeonSack : MonoBehaviour
             return;
         }
 
+        if (sackedItems == null || sackedItems.Count == 0)
+            return;
+
+        var snapshot = new List<ItemData>(sackedItems);
         int count = 0;
-        foreach (var item in sackedItems)
+        foreach (var item in snapshot)
         {
-            // Chuyển đồ sang Inventory chính
+            if (item == null) continue;
             Inventory.Instance.AddItem(item);
             count++;
         }
 
         Debug.Log($"[DungeonSack] Successfully transferred {count} items to main Inventory (Player survived).");
-        
+
         // Sau khi nhồi hết đồ thì xóa sạch cái túi tạm này đi (hàm Clear đã bao gồm SaveSack)
         Clear();
     }
@@ -124,16 +127,15 @@ public class DungeonSack : MonoBehaviour
             if (data != null && data.items != null)
             {
                 sackedItems = data.items;
-                
+
                 foreach (var item in sackedItems)
                 {
-                    if (item.BaseData == null) {
-                        var _ = item.BaseData;
-                    }
+                    if (item == null) continue;
                     item.equipped = false; // Đảm bảo luôn tắt trạng thái Equip
                 }
-                
+
                 Debug.Log("[DungeonSack] Loaded from: " + path);
+                OnSackChanged?.Invoke();
             }
         }
         else

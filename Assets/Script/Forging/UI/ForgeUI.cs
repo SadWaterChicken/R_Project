@@ -159,6 +159,10 @@ public class ForgeUI : MonoBehaviour
         if (shopMgr != null && shopMgr.IsShopOpen)
             shopMgr.CloseShop();
 
+        var sackUi = FindAnyObjectByType<DungeonSackUI>();
+        if (sackUi != null && sackUi.IsOpen)
+            sackUi.ForceClose();
+
         bool wasAlreadyOpen = forgePanel.activeSelf;
         _openedViaInit = true;
 

@@ -21,6 +21,7 @@ namespace RProject.EditorTools
         private const string ShopItemSlotPrefabPath = "Assets/Prefab/UI/Shop/ShopItemSlot.prefab";
         private const string ShopPanelPrefabPath = "Assets/Prefab/UI/Shop/ShopPanel.prefab";
         private const string InventoryPanelPrefabPath = "Assets/Prefab/UI/Inventory/InventoryPanel.prefab";
+        private const string DungeonSackPrefabPath = "Assets/Prefab/UI/Inventory/Dungeon Sack Panel.prefab";
         private const string MaterialSlotPrefabPath = "Assets/Prefab/UI/Forge/MaterialSlot.prefab";
         private const string PanelForgePrefabPath = "Assets/Prefab/UI/Forge/Panel_Forge.prefab";
 
@@ -106,6 +107,7 @@ namespace RProject.EditorTools
             RebuildShopItemSlotPrefab(theme);
             RebuildShopPanelPrefab(theme);
             RebuildInventoryPanelPrefab(theme);
+            RebuildDungeonSackPrefab(theme);
             RebuildMaterialSlotPrefab(theme);
             RebuildPanelForgePrefab(theme);
 
@@ -1538,6 +1540,40 @@ namespace RProject.EditorTools
                         PrefabUtility.RevertPrefabInstance(forgeTf.gameObject, InteractionMode.AutomatedAction);
                     forgeTf.gameObject.SetActive(false);
                     EditorUtility.SetDirty(forgeTf.gameObject);
+                }
+
+                Transform sackTf = canvasGo.transform.Find("Dungeon Sack Panel");
+                if (sackTf == null)
+                {
+                    var sackPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(DungeonSackPrefabPath);
+                    if (sackPrefab != null)
+                    {
+                        var sackGo = PrefabUtility.InstantiatePrefab(sackPrefab, canvasGo.transform) as GameObject;
+                        if (sackGo != null) sackTf = sackGo.transform;
+                    }
+                }
+                if (sackTf != null)
+                {
+                    if (PrefabUtility.IsPartOfPrefabInstance(sackTf.gameObject))
+                        PrefabUtility.RevertPrefabInstance(sackTf.gameObject, InteractionMode.AutomatedAction);
+                    sackTf.gameObject.SetActive(false);
+                    EditorUtility.SetDirty(sackTf.gameObject);
+
+                    var systemsGo = GameObject.Find("Systems");
+                    if (systemsGo == null)
+                    {
+                        foreach (var rootGo in locScene.GetRootGameObjects())
+                        {
+                            if (rootGo.name == "Systems") { systemsGo = rootGo; break; }
+                        }
+                    }
+                    if (systemsGo != null)
+                    {
+                        var ds = EnsureComponent<DungeonSack>(systemsGo);
+                        ds.dungeonSackUIReference = sackTf.GetComponent<DungeonSackUI>();
+                        EnsureComponent<DungeonSackInput>(systemsGo);
+                        EditorUtility.SetDirty(systemsGo);
+                    }
                 }
             }
             else
