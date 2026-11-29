@@ -17,12 +17,12 @@ namespace RProject.EditorTools
         private const string ThemeDir = "Assets/Art/UI_Theme";
         private const string LocScenePath = "Assets/Scenes/LocScene.unity";
 
-        private const string ItemSlotPrefabPath = "Assets/Prefab/UI/ItemSlot.prefab";
-        private const string ShopItemSlotPrefabPath = "Assets/Prefab/UI/ShopItemSlot.prefab";
-        private const string ShopPanelPrefabPath = "Assets/Prefab/UI/ShopPanel.prefab";
-        private const string InventoryPanelPrefabPath = "Assets/Prefab/UI/InventoryPanel.prefab";
-        private const string MaterialSlotPrefabPath = "Assets/Prefab/UI/MaterialSlot.prefab";
-        private const string PanelForgePrefabPath = "Assets/Prefab/UI/Panel_Forge.prefab";
+        private const string ItemSlotPrefabPath = "Assets/Prefab/UI/Inventory/ItemSlot.prefab";
+        private const string ShopItemSlotPrefabPath = "Assets/Prefab/UI/Shop/ShopItemSlot.prefab";
+        private const string ShopPanelPrefabPath = "Assets/Prefab/UI/Shop/ShopPanel.prefab";
+        private const string InventoryPanelPrefabPath = "Assets/Prefab/UI/Inventory/InventoryPanel.prefab";
+        private const string MaterialSlotPrefabPath = "Assets/Prefab/UI/Forge/MaterialSlot.prefab";
+        private const string PanelForgePrefabPath = "Assets/Prefab/UI/Forge/Panel_Forge.prefab";
 
         private const string SkillSlotPath = "Assets/Art/SkillSlot.png";
         private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
@@ -1326,14 +1326,14 @@ namespace RProject.EditorTools
             detailMasteryBar = CreateStyledSlider("DetailMasteryBar", masteryHolder.transform, theme, ColBarMastery);
             var mbRt = detailMasteryBar.GetComponent<RectTransform>();
             mbRt.anchorMin = new Vector2(0, 0.5f);
-            mbRt.anchorMax = new Vector2(0.68f, 0.5f);
+            mbRt.anchorMax = new Vector2(0.52f, 0.5f);
             mbRt.pivot = new Vector2(0, 0.5f);
             mbRt.anchoredPosition = Vector2.zero;
             mbRt.sizeDelta = new Vector2(0, 14);
 
             var mTxtGo = CreateUIObject("DetailMasteryText", masteryHolder.transform);
             var mTxtRt = mTxtGo.GetComponent<RectTransform>();
-            mTxtRt.anchorMin = new Vector2(0.70f, 0);
+            mTxtRt.anchorMin = new Vector2(0.54f, 0);
             mTxtRt.anchorMax = new Vector2(1, 1);
             mTxtRt.offsetMin = Vector2.zero;
             mTxtRt.offsetMax = Vector2.zero;
