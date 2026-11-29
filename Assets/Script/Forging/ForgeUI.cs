@@ -5,31 +5,34 @@ using System.Collections.Generic;
 using System.Linq;
 
 /// <summary>
-/// UI for the Forging/Smithing NPC
-/// Displays weapons that can be forged and weapon mastery information
+/// UI for the Forging / Blacksmith NPC (Dark Fantasy Radial Tree + Mastery Overview + Workbench + Recipe Book)
 /// </summary>
 public class ForgeUI : MonoBehaviour
 {
     [Header("Main Panel")]
     public GameObject forgePanel;
     public TMP_Text npcNameText;
+    public TMP_Text headerGoldText;
     public Button closeButton;
 
-    // Old Weapon List variables removed
-
-    [Header("Weapon Detail Panel")]
+    [Header("Weapon Detail / Workbench Panel")]
     public GameObject detailPanel;
+    public GameObject panelContent;
     public Image weaponIcon;
     public TMP_Text weaponNameText;
     public TMP_Text weaponDescText;
     public TMP_Text weaponClassText;
-    public Slider masteryProgressBar;      // Unity standard Slider for mastery bar
+    public Slider masteryProgressBar;
     public TMP_Text masteryPercentText;
     public TMP_Text forgeeLevelText;
 
-    [Header("Result Preview (New UI)")]
-    public GameObject resultPreviewGroup; // Assign the parent object of the arrow and result icon
+    [Header("Base -> Result Preview")]
+    public GameObject resultPreviewGroup;
+    public Image baseWeaponIcon;
+    public GameObject baseEmptyFallback;
+    public TMP_Text baseWeaponNameText;
     public Image resultWeaponIcon;
+    public GameObject resultEmptyFallback;
     public TMP_Text resultWeaponNameText;
 
     [Header("Recipe Book Popup")]
@@ -39,49 +42,66 @@ public class ForgeUI : MonoBehaviour
     public Transform recipeBookContentParent;
     public GameObject recipeBookSlotPrefab;
 
-    // Advanced Weapons variables removed
-
     [Header("Stats Display")]
     public TMP_Text statsText;
 
     [Header("Forging Requirements")]
     public Transform materialsListParent;
     public GameObject materialSlotPrefab;
-    private List<GameObject> spawnedMaterialSlots = new List<GameObject>();
+    private readonly List<GameObject> spawnedMaterialSlots = new List<GameObject>();
 
     public TMP_Text goldRequiredText;
     public TMP_Text weaponsNeededText;
+    public TMP_Text statusFeedbackText;
     public Button forgeButton;
 
-    private ItemData selectedWeapon;
-    private ForgingRecipe currentRecipe;
-    
     [Header("Radial Tree Options")]
     public Transform radialTreeObj;
     public Transform classNodesContainer;
     public Transform weaponTreesContainer;
     public Button radialBackButton;
     public Button detailsBackButton;
-    [Tooltip("Thanh tiến trình Mastery trên màn hình Radial Tree")]
     public Slider radialMasteryBar;
-    [Tooltip("Dòng chữ Mastery trên màn hình Radial Tree")]
     public TMP_Text radialMasteryText;
+    public TMP_Text treeClassTitleText;
 
     [Header("Mastery Overview Options")]
-    public Transform masteryOverviewContainer; // Panel tổng quan ở giữa
-    public GameObject masteryOverviewRowPrefab; // Dòng UI chứa Text và Slider cho từng Class
+    public Transform masteryOverviewContainer;
+    public GameObject masteryOverviewRowPrefab;
+
+    private ItemData selectedWeapon;
+    private ForgingRecipe currentRecipe;
+    private string selectedClassName;
+    private string currentResultItemID;
+    private bool _openedViaInit = false;
+    private float _feedbackClearTime = -1f;
+
+    public bool IsOpen => (forgePanel != null ? forgePanel.activeSelf : gameObject.activeSelf);
+
+    private static readonly Color ColReady = new Color(0.45f, 0.88f, 0.50f, 1f);
+    private static readonly Color ColBlocked = new Color(0.95f, 0.42f, 0.40f, 1f);
+    private static readonly Color ColGold = new Color(0.847f, 0.737f, 0.463f, 1f);
 
     private void Awake()
     {
-        forgePanel.SetActive(false);
+        if (forgePanel == null) forgePanel = gameObject;
+        if (!_openedViaInit)
+        {
+            forgePanel.SetActive(false);
+        }
         if (detailPanel != null) detailPanel.SetActive(false);
+        if (recipeBookPanel != null) recipeBookPanel.SetActive(false);
     }
 
     private void OnEnable()
     {
         if (ForgingSystem.Instance != null)
             ForgingSystem.Instance.OnMaterialInventoryChanged += RefreshMaterialRequirements;
-            
+
+        if (Inventory.Instance != null)
+            Inventory.Instance.OnInventoryChanged += HandleInventoryChanged;
+
+        PlayerStat.OnGoldChanged += UpdateHeaderGold;
         CursorManager.OnCloseAllUI += CloseForgeUI;
     }
 
@@ -89,20 +109,64 @@ public class ForgeUI : MonoBehaviour
     {
         if (ForgingSystem.Instance != null)
             ForgingSystem.Instance.OnMaterialInventoryChanged -= RefreshMaterialRequirements;
-            
+
+        if (Inventory.Instance != null)
+            Inventory.Instance.OnInventoryChanged -= HandleInventoryChanged;
+
+        PlayerStat.OnGoldChanged -= UpdateHeaderGold;
         CursorManager.OnCloseAllUI -= CloseForgeUI;
+    }
+
+    private void Update()
+    {
+        if (!IsOpen) return;
+
+        if (Input.GetKeyDown(KeyCode.Escape))
+        {
+            if (recipeBookPanel != null && recipeBookPanel.activeSelf)
+                recipeBookPanel.SetActive(false);
+            else if (detailPanel != null && detailPanel.activeSelf)
+                OnDetailsBackClicked();
+            else if (weaponTreesContainer != null && weaponTreesContainer.gameObject.activeSelf)
+                OnRadialBackClicked();
+            else
+                CloseForgeUI();
+        }
+
+        if (_feedbackClearTime > 0f && Time.unscaledTime >= _feedbackClearTime)
+        {
+            _feedbackClearTime = -1f;
+            if (detailPanel != null && detailPanel.activeSelf)
+                UpdateForgeButtonState();
+        }
     }
 
     public void Init(string npcName)
     {
-        if (npcNameText != null) 
-            npcNameText.text = npcName;
+        if (forgePanel == null) forgePanel = gameObject;
 
-        // Clear placeholder "New Text" values
+        // Close competing modals cleanly so CursorManager counts never desync
+        if (Inventory.Instance != null && Inventory.Instance.inventoryUIReference != null)
+            Inventory.Instance.inventoryUIReference.ForceClose();
+
+        var shopMgr = FindAnyObjectByType<ShopManager>();
+        if (shopMgr != null && shopMgr.IsShopOpen)
+            shopMgr.CloseShop();
+
+        bool wasAlreadyOpen = forgePanel.activeSelf;
+        _openedViaInit = true;
+
+        if (npcNameText != null)
+            npcNameText.text = string.IsNullOrEmpty(npcName) ? "BLACKSMITH FORGE" : npcName.ToUpperInvariant();
+
+        UpdateHeaderGold(PlayerStat.Instance != null ? PlayerStat.Instance.GetGold() : 0);
+
         if (weaponNameText != null) weaponNameText.text = string.Empty;
         if (resultWeaponNameText != null) resultWeaponNameText.text = string.Empty;
+        if (baseWeaponNameText != null) baseWeaponNameText.text = string.Empty;
         if (weaponDescText != null) weaponDescText.text = string.Empty;
         if (statsText != null) statsText.text = string.Empty;
+        if (statusFeedbackText != null) statusFeedbackText.text = string.Empty;
         if (resultPreviewGroup != null) resultPreviewGroup.SetActive(false);
         if (detailPanel != null) detailPanel.SetActive(false);
         if (recipeBookPanel != null) recipeBookPanel.SetActive(false);
@@ -131,27 +195,47 @@ public class ForgeUI : MonoBehaviour
             closeRecipeBookButton.onClick.AddListener(() => { if (recipeBookPanel != null) recipeBookPanel.SetActive(false); });
         }
 
-
-
         forgePanel.SetActive(true);
-        if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(true);
-        
-        // Auto-hook Radial Tree if generated
+        if (!wasAlreadyOpen && CursorManager.Instance != null)
+            CursorManager.Instance.SetUIOpen(true);
+
         InitRadialTree();
+    }
+
+    private void UpdateHeaderGold(int gold)
+    {
+        if (headerGoldText != null)
+            headerGoldText.text = $"{gold:N0} Gold";
+
+        if (IsOpen && detailPanel != null && detailPanel.activeSelf && currentRecipe != null)
+            RefreshGoldCostText();
+    }
+
+    private void HandleInventoryChanged()
+    {
+        if (!IsOpen) return;
+
+        if (masteryOverviewContainer != null && masteryOverviewContainer.gameObject.activeSelf)
+            PopulateMasteryOverview();
+
+        if (detailPanel != null && detailPanel.activeSelf && currentRecipe != null)
+            RefreshMaterialRequirements();
     }
 
     private void InitRadialTree()
     {
         if (forgePanel == null) return;
-        radialTreeObj = forgePanel.transform.Find("RadialForgeTree");
+        if (radialTreeObj == null)
+            radialTreeObj = forgePanel.transform.Find("Panel_Window/RadialForgeTree") ?? forgePanel.transform.Find("RadialForgeTree");
         if (radialTreeObj == null) return;
 
-        classNodesContainer = radialTreeObj.Find("ClassNodes");
-        weaponTreesContainer = radialTreeObj.Find("WeaponTrees");
-        var backBtnObj = radialTreeObj.Find("BackButton");
-        if (backBtnObj != null)
+        if (classNodesContainer == null) classNodesContainer = radialTreeObj.Find("ClassNodes");
+        if (weaponTreesContainer == null) weaponTreesContainer = radialTreeObj.Find("WeaponTrees");
+
+        if (radialBackButton == null)
         {
-            radialBackButton = backBtnObj.GetComponent<Button>();
+            var backBtnObj = radialTreeObj.Find("TreeTopBar/BackButton") ?? radialTreeObj.Find("BackButton");
+            if (backBtnObj != null) radialBackButton = backBtnObj.GetComponent<Button>();
         }
 
         if (radialBackButton != null)
@@ -166,21 +250,9 @@ public class ForgeUI : MonoBehaviour
             detailsBackButton.onClick.AddListener(OnDetailsBackClicked);
         }
 
-        // Aggressively hide "Forgeables" text
+        var contentObj = GetPanelContentTransform();
+        if (contentObj != null) contentObj.gameObject.SetActive(false);
 
-        foreach (var txt in forgePanel.GetComponentsInChildren<TMPro.TextMeshProUGUI>(true))
-        {
-            if (txt.text.Contains("Forgeable") || txt.text == "Forgeables")
-            {
-                txt.gameObject.SetActive(false);
-            }
-        }
-
-        // AGGRESSIVE: Hide the ENTIRE Panel_Content (which holds mastery, icons, and requirements) until a weapon is clicked!
-        Transform panelContent = forgePanel.transform.Find("Panel_Content");
-        if (panelContent != null) panelContent.gameObject.SetActive(false);
-
-        // Hook up class nodes
         if (classNodesContainer != null)
         {
             var classNodes = classNodesContainer.GetComponentsInChildren<ForgeClassNode>(true);
@@ -195,7 +267,6 @@ public class ForgeUI : MonoBehaviour
             }
         }
 
-        // Hook up weapon nodes
         if (weaponTreesContainer != null)
         {
             var weaponNodes = weaponTreesContainer.GetComponentsInChildren<ForgeWeaponNode>(true);
@@ -210,46 +281,38 @@ public class ForgeUI : MonoBehaviour
             }
         }
 
-        // Reset state
         OnRadialBackClicked();
     }
 
-    private void CenterRadialTree(bool centered)
+    private Transform GetPanelContentTransform()
     {
-        if (radialTreeObj != null)
-        {
-            RectTransform rt = radialTreeObj.GetComponent<RectTransform>();
-            if (rt != null)
-            {
-                // If centered, X position is 0. If not (shifted left), X is -200 or anchor is moved.
-                // Since anchor is 0.5, 0.5, we just change anchoredPosition.x
-                rt.anchoredPosition = new Vector2(centered ? 0 : -350f, 0);
-            }
-        }
+        if (panelContent != null) return panelContent.transform;
+        if (forgePanel == null) return null;
+        return forgePanel.transform.Find("Panel_Window/BodyArea/Panel_Content")
+            ?? forgePanel.transform.Find("Panel_Window/Panel_Content")
+            ?? forgePanel.transform.Find("Panel_Content");
     }
 
     private void OnRadialBackClicked()
     {
-        if (radialTreeObj == null) return;
-        
+        selectedClassName = null;
+        currentResultItemID = null;
+
+        if (radialTreeObj != null) radialTreeObj.gameObject.SetActive(true);
         if (classNodesContainer != null) classNodesContainer.gameObject.SetActive(true);
         if (weaponTreesContainer != null) weaponTreesContainer.gameObject.SetActive(false);
         if (radialBackButton != null) radialBackButton.gameObject.SetActive(false);
-        
-        // Hide mastery bar when going back to class selection
+
         if (radialMasteryBar != null) radialMasteryBar.gameObject.SetActive(false);
         if (radialMasteryText != null) radialMasteryText.gameObject.SetActive(false);
+        if (treeClassTitleText != null) treeClassTitleText.gameObject.SetActive(false);
 
         if (detailPanel != null) detailPanel.SetActive(false);
-        
-        // Hide Panel_Content completely
-        Transform panelContent = radialTreeObj.parent.Find("Panel_Content");
-        if (panelContent != null) panelContent.gameObject.SetActive(false);
-        
-        CenterRadialTree(true);
 
-        // Show and populate Mastery Overview
-        if (masteryOverviewContainer != null) 
+        var contentTf = GetPanelContentTransform();
+        if (contentTf != null) contentTf.gameObject.SetActive(false);
+
+        if (masteryOverviewContainer != null)
         {
             masteryOverviewContainer.gameObject.SetActive(true);
             PopulateMasteryOverview();
@@ -258,35 +321,33 @@ public class ForgeUI : MonoBehaviour
 
     private void PopulateMasteryOverview()
     {
-        if (masteryOverviewContainer == null || masteryOverviewRowPrefab == null || Inventory.Instance == null || ForgeManager.Instance == null) return;
+        if (masteryOverviewContainer == null || masteryOverviewRowPrefab == null || ForgeManager.Instance == null) return;
 
-        // Clear old rows
-        foreach (Transform child in masteryOverviewContainer)
+        Transform rowParent = masteryOverviewRowPrefab.transform.parent != null
+            ? masteryOverviewRowPrefab.transform.parent
+            : masteryOverviewContainer;
+
+        for (int i = rowParent.childCount - 1; i >= 0; i--)
         {
-            if (child.gameObject != masteryOverviewRowPrefab && child.name != "TitleText")
+            var child = rowParent.GetChild(i);
+            if (child.gameObject != masteryOverviewRowPrefab && child.name != "TitleText" && child.name != "OverviewHeader")
+            {
+                child.SetParent(null, false);
+                child.gameObject.SetActive(false);
                 Destroy(child.gameObject);
-        }
-
-        // Gather all unique classes from the weapon database in Resources
-        HashSet<string> classes = new HashSet<string>();
-        var baseItems = Resources.LoadAll<BaseItemData>("ItemDatabase");
-        foreach (var weapon in baseItems)
-        {
-            if (weapon != null && !string.IsNullOrEmpty(weapon.weaponClassName))
-                classes.Add(weapon.weaponClassName);
+            }
         }
 
         float maxMastery = ForgeManager.Instance.GetMaxMastery();
 
-        foreach (string className in classes)
+        foreach (string className in weaponClasses)
         {
-            GameObject row = Instantiate(masteryOverviewRowPrefab, masteryOverviewContainer);
+            GameObject row = Instantiate(masteryOverviewRowPrefab, rowParent);
             row.SetActive(true);
             row.name = "MasteryRow_" + className;
 
-            float currentMastery = Inventory.Instance.GetClassMastery(className);
+            float currentMastery = Inventory.Instance != null ? Inventory.Instance.GetClassMastery(className) : 0f;
 
-            // Find Text and Slider in the row
             TMP_Text nameText = row.transform.Find("ClassNameText")?.GetComponent<TMP_Text>();
             Slider slider = row.GetComponentInChildren<Slider>();
             TMP_Text valueText = row.transform.Find("ValueText")?.GetComponent<TMP_Text>();
@@ -297,122 +358,136 @@ public class ForgeUI : MonoBehaviour
                 slider.maxValue = maxMastery;
                 slider.value = currentMastery;
             }
-            if (valueText != null) valueText.text = $"{currentMastery:F1}";
+            if (valueText != null) valueText.text = $"{currentMastery:F1} / {maxMastery:F0}";
         }
     }
 
     private void OnDetailsBackClicked()
     {
         if (detailPanel != null) detailPanel.SetActive(false);
-        
-        // Hide Panel_Content completely
-        Transform panelContent = radialTreeObj?.parent.Find("Panel_Content");
-        if (panelContent != null) panelContent.gameObject.SetActive(false);
-        
-        // Restore Radial Tree
+
+        var contentTf = GetPanelContentTransform();
+        if (contentTf != null) contentTf.gameObject.SetActive(false);
+
         if (radialTreeObj != null) radialTreeObj.gameObject.SetActive(true);
+
+        if (!string.IsNullOrEmpty(selectedClassName))
+            OnRadialClassClicked(selectedClassName);
+        else
+            OnRadialBackClicked();
     }
 
     private void OnRadialClassClicked(string className)
     {
+        selectedClassName = className;
+
+        if (radialTreeObj != null) radialTreeObj.gameObject.SetActive(true);
         if (classNodesContainer != null) classNodesContainer.gameObject.SetActive(false);
         if (weaponTreesContainer != null) weaponTreesContainer.gameObject.SetActive(true);
         if (radialBackButton != null) radialBackButton.gameObject.SetActive(true);
 
-        // 1. Update the Radial Mastery Bar
-        float playerMastery = Inventory.Instance != null ? Inventory.Instance.GetClassMastery(className) : 0f;
-        if (radialMasteryBar != null || radialMasteryText != null)
+        if (treeClassTitleText != null)
         {
-            float maxMastery = ForgeManager.Instance != null ? ForgeManager.Instance.GetMaxMastery() : 100f;
-            
-            if (radialMasteryBar != null)
-            {
-                radialMasteryBar.maxValue = maxMastery;
-                radialMasteryBar.value = playerMastery;
-                radialMasteryBar.gameObject.SetActive(true);
-            }
-            if (radialMasteryText != null)
-            {
-                radialMasteryText.text = $"Mastery: {playerMastery:F1}/{maxMastery:F0}";
-                radialMasteryText.gameObject.SetActive(true);
-            }
+            treeClassTitleText.text = $"{className.ToUpperInvariant()} PROGRESSION";
+            treeClassTitleText.gameObject.SetActive(true);
         }
 
-        // 2. Show only the tree for this class and evaluate node visibility based on Mastery
-        foreach (Transform child in weaponTreesContainer)
-        {
-            bool isCurrentClass = (child.name == "Tree_" + className);
-            child.gameObject.SetActive(isCurrentClass);
+        float playerMastery = Inventory.Instance != null ? Inventory.Instance.GetClassMastery(className) : 0f;
+        float maxMastery = ForgeManager.Instance != null ? ForgeManager.Instance.GetMaxMastery() : 100f;
 
-            if (isCurrentClass)
+        if (radialMasteryBar != null)
+        {
+            radialMasteryBar.maxValue = maxMastery;
+            radialMasteryBar.value = playerMastery;
+            radialMasteryBar.gameObject.SetActive(true);
+        }
+        if (radialMasteryText != null)
+        {
+            radialMasteryText.text = $"Mastery: {playerMastery:F1} / {maxMastery:F0}";
+            radialMasteryText.gameObject.SetActive(true);
+        }
+
+        if (weaponTreesContainer != null)
+        {
+            foreach (Transform child in weaponTreesContainer)
             {
+                bool isCurrentClass = child.name == "Tree_" + className;
+                child.gameObject.SetActive(isCurrentClass);
+                if (!isCurrentClass) continue;
+
                 var nodes = child.GetComponentsInChildren<ForgeWeaponNode>(true);
                 foreach (var node in nodes)
                 {
                     if (node.weaponData == null) continue;
-
-                    // Always ensure node is active
                     node.gameObject.SetActive(true);
-                    Transform txtChild = node.transform.Find("Text");
 
-                    // Always show Tier 1 (base weapons) normally
-                    if (node.weaponData.itemTier <= 1)
+                    float reqMastery = (node.weaponData.isForgeable && node.weaponData.forgingRecipe != null)
+                        ? node.weaponData.forgingRecipe.requiredMastery
+                        : 0f;
+
+                    bool hasMastery = node.weaponData.itemTier <= 1 || playerMastery >= reqMastery;
+
+                    // Keep all nodes inspectable while visually indicating Mastery lock
+                    if (node.nodeButton != null) node.nodeButton.interactable = true;
+                    if (node.iconImage != null && node.iconImage.sprite != null)
+                        node.iconImage.color = hasMastery ? Color.white : new Color(0.45f, 0.45f, 0.50f, 0.85f);
+
+                    var lockBadge = node.transform.Find("LockBadge");
+                    if (lockBadge != null) lockBadge.gameObject.SetActive(!hasMastery);
+
+                    var reqText = node.transform.Find("ReqText")?.GetComponent<TMP_Text>();
+                    if (reqText != null)
                     {
-                        if (node.iconImage != null) node.iconImage.color = Color.white;
-                        if (node.nodeButton != null) node.nodeButton.interactable = true;
-                        if (txtChild != null) txtChild.gameObject.SetActive(true);
-                    }
-                    else
-                    {
-                        // Check if player has enough mastery
-                        float reqMastery = 0f;
-                        if (node.weaponData.isForgeable && node.weaponData.forgingRecipe != null)
+                        if (node.weaponData.itemTier <= 1)
                         {
-                            reqMastery = node.weaponData.forgingRecipe.requiredMastery;
+                            reqText.text = "Base Weapon";
+                            reqText.color = ColGold;
                         }
-
-                        // Gray out, disable interaction, and hide text if mastery is not enough!
-                        bool hasMastery = playerMastery >= reqMastery;
-                        if (node.iconImage != null) node.iconImage.color = hasMastery ? Color.white : new Color(0.2f, 0.2f, 0.2f, 1f); // Dark gray
-                        if (node.nodeButton != null) node.nodeButton.interactable = hasMastery;
-                        if (txtChild != null) txtChild.gameObject.SetActive(hasMastery);
+                        else if (hasMastery)
+                        {
+                            int gCost = node.weaponData.forgingRecipe != null ? node.weaponData.forgingRecipe.goldCost : 0;
+                            reqText.text = $"Ready • {gCost:N0} G";
+                            reqText.color = ColReady;
+                        }
+                        else
+                        {
+                            reqText.text = $"Req: {reqMastery:F0} Mastery";
+                            reqText.color = ColBlocked;
+                        }
                     }
                 }
             }
         }
 
-        // Hide detail panel (Requirements) until a weapon is clicked!
         if (detailPanel != null) detailPanel.SetActive(false);
-        
-        // Hide Panel_Content completely
-        Transform panelContent = radialTreeObj.parent.Find("Panel_Content");
-        if (panelContent != null) panelContent.gameObject.SetActive(false);
-        
-        // Hide Mastery Overview
+        var contentTf = GetPanelContentTransform();
+        if (contentTf != null) contentTf.gameObject.SetActive(false);
         if (masteryOverviewContainer != null) masteryOverviewContainer.gameObject.SetActive(false);
-
-        CenterRadialTree(true); // Keep centered
     }
 
     private void OnRadialWeaponClicked(string itemID)
     {
         var forgeManager = ForgeManager.Instance;
         if (forgeManager == null) return;
-        
+
         ItemData weaponData = forgeManager.GetWeaponTemplate(itemID);
         if (weaponData == null) return;
 
+        currentResultItemID = itemID;
         ItemData resultWeapon = weaponData;
-        
-        // Find recipe
+
         var forgingSystem = ForgingSystem.Instance;
-        var recipe = forgingSystem.recipes.FirstOrDefault(r => r.resultItem != null && r.resultItem.itemID == itemID);
-        if (recipe == null) recipe = forgingSystem.recipes.FirstOrDefault(r => r.resultItemID == itemID);
-        
+        ForgingRecipe recipe = null;
+        if (forgingSystem != null)
+        {
+            recipe = forgingSystem.recipes.FirstOrDefault(r => r.resultItem != null && r.resultItem.itemID == itemID);
+            if (recipe == null)
+                recipe = forgingSystem.recipes.FirstOrDefault(r => r.resultItemID == itemID);
+        }
+
         currentRecipe = recipe;
-        
-        // Identify Base Weapon
-        ItemData baseWeapon = resultWeapon; // Default to self if no recipe
+
+        ItemData baseWeapon = resultWeapon;
         if (recipe != null && recipe.requiredWeapons != null && recipe.requiredWeapons.Count > 0)
         {
             var reqW = recipe.requiredWeapons[0];
@@ -422,156 +497,123 @@ public class ForgeUI : MonoBehaviour
                 if (baseTemplate != null) baseWeapon = baseTemplate;
             }
         }
-        
-        // selectedWeapon MUST be the base weapon being consumed
+
         selectedWeapon = baseWeapon;
-        
+
         if (detailPanel != null) detailPanel.SetActive(true);
-        
-        // Show Panel_Content so all details (Mastery, Icon, Requirements) are visible
-        Transform panelContent = radialTreeObj.parent.Find("Panel_Content");
-        if (panelContent != null) panelContent.gameObject.SetActive(true);
-        
-        // HIDE the Radial Tree while in details view
+        var contentTf = GetPanelContentTransform();
+        if (contentTf != null) contentTf.gameObject.SetActive(true);
         if (radialTreeObj != null) radialTreeObj.gameObject.SetActive(false);
-        
+        if (masteryOverviewContainer != null) masteryOverviewContainer.gameObject.SetActive(false);
+
         if (resultPreviewGroup != null) resultPreviewGroup.SetActive(true);
-        if (resultWeaponIcon != null) 
+
+        Sprite baseSp = LoadItemSprite(baseWeapon.iconPath);
+        if (baseWeaponIcon != null)
         {
-            if (!string.IsNullOrEmpty(resultWeapon.iconPath))
-            {
-                var sp = Resources.Load<Sprite>(resultWeapon.iconPath);
-                if (sp == null)
-                {
-                    var tex = Resources.Load<Texture2D>(resultWeapon.iconPath);
-                    if (tex != null) sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
-                }
-                resultWeaponIcon.sprite = sp;
-            }
-            else
-            {
-                resultWeaponIcon.sprite = null;
-            }
+            baseWeaponIcon.sprite = baseSp;
+            baseWeaponIcon.color = baseSp != null ? Color.white : new Color(1, 1, 1, 0);
+            baseWeaponIcon.preserveAspect = true;
         }
-        
+        if (baseEmptyFallback != null) baseEmptyFallback.SetActive(baseSp == null);
+        if (baseWeaponNameText != null) baseWeaponNameText.text = baseWeapon.itemName;
+
+        Sprite resSp = LoadItemSprite(resultWeapon.iconPath);
+        if (resultWeaponIcon != null)
+        {
+            resultWeaponIcon.sprite = resSp;
+            resultWeaponIcon.color = resSp != null ? Color.white : new Color(1, 1, 1, 0);
+            resultWeaponIcon.preserveAspect = true;
+        }
+        if (resultEmptyFallback != null) resultEmptyFallback.SetActive(resSp == null);
         if (resultWeaponNameText != null) resultWeaponNameText.text = resultWeapon.itemName;
-        if (weaponDescText != null) weaponDescText.text = resultWeapon.description;
+
+        if (weaponNameText != null) weaponNameText.text = resultWeapon.itemName;
+        if (weaponClassText != null) weaponClassText.text = $"Class: {resultWeapon.weaponClassName}  •  Tier {resultWeapon.itemTier}";
+        if (weaponDescText != null) weaponDescText.text = string.IsNullOrEmpty(resultWeapon.description) ? "Masterwork forged armament." : resultWeapon.description;
 
         UpdateMasteryDisplay(resultWeapon, null);
-        
-        // Compare stats between base weapon and result weapon
-        UpdateStatsDisplay(baseWeapon, resultWeapon);
+        UpdateStatsDisplay(baseWeapon, currentRecipe != null ? resultWeapon : null);
 
         if (currentRecipe != null)
         {
-            if (forgeeLevelText != null) forgeeLevelText.text = $"Forge Level: {weaponData.forgeLevel}/{ForgeManager.Instance.GetMaxForgeLevel()}";
+            if (forgeeLevelText != null)
+                forgeeLevelText.text = $"Forge Level: {weaponData.forgeLevel} / {forgeManager.GetMaxForgeLevel()}";
             RefreshMaterialRequirements();
         }
         else
         {
-            // Base weapon, no recipe
-            foreach (var slot in spawnedMaterialSlots) Destroy(slot);
-            spawnedMaterialSlots.Clear();
-            if (goldRequiredText != null) goldRequiredText.text = "Base Weapon";
-            if (forgeButton != null) forgeButton.interactable = false;
+            ClearMaterialSlots();
+            if (forgeeLevelText != null)
+                forgeeLevelText.text = "Tier 1 Foundation";
+            if (goldRequiredText != null)
+            {
+                goldRequiredText.text = "Base Weapon (Purchase at Merchant)";
+                goldRequiredText.color = ColGold;
+            }
+            if (statusFeedbackText != null)
+            {
+                statusFeedbackText.text = "Used as foundation for Tier 2+ upgrades.";
+                statusFeedbackText.color = ColGold;
+            }
+            if (forgeButton != null)
+            {
+                forgeButton.interactable = false;
+                SetForgeButtonLabel("BASE WEAPON");
+            }
         }
     }
 
-    /// <summary>
-    /// Refresh the list of weapons player owns that can be forged
-    /// </summary>
+    private static Sprite LoadItemSprite(string iconPath)
+    {
+        if (string.IsNullOrEmpty(iconPath)) return null;
+        var sp = Resources.Load<Sprite>(iconPath);
+        if (sp == null)
+        {
+            var tex = Resources.Load<Texture2D>(iconPath);
+            if (tex != null) sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+        }
+        return sp;
+    }
+
     private readonly string[] weaponClasses = new string[] {
         "DualBlades", "Staff", "Bow", "Orb", "Greatsaxe", "Greatsword", "Katana", "Warhammer", "Spear"
     };
 
-    /// <summary>
-    /// Show detailed information about selected weapon
-    /// </summary>
-    private void ShowWeaponDetail(ItemData weapon)
-    {
-        selectedWeapon = weapon;
-        detailPanel.SetActive(true);
-
-        // Hide old weapon icon and name
-        if (weaponIcon != null) weaponIcon.gameObject.SetActive(false);
-        if (weaponNameText != null) weaponNameText.gameObject.SetActive(false);
-        
-        if (weaponDescText != null) weaponDescText.text = weapon.description;
-        if (weaponClassText != null) weaponClassText.text = $"Class: {weapon.weaponClassName}";
-        if (forgeeLevelText != null) forgeeLevelText.text = $"Forge Level: {weapon.forgeLevel}/{ForgeManager.Instance.GetMaxForgeLevel()}";
-
-        // Mastery display
-        UpdateMasteryDisplay(weapon);
-
-        // Stats
-        // Stats
-        UpdateStatsDisplay(weapon, null);
-
-        // Reset result preview box to show class name
-        currentRecipe = null;
-        if (resultPreviewGroup != null) resultPreviewGroup.SetActive(true);
-        if (resultWeaponIcon != null) 
-        {
-            resultWeaponIcon.sprite = null;
-            // Optionally set color if needed, but let's leave it as is so the white placeholder shows.
-        }
-        if (resultWeaponNameText != null) resultWeaponNameText.text = weapon.weaponClassName;
-        if (weaponDescText != null) weaponDescText.text = "Click to browse advanced weapons.";
-
-        // Clear requirements panel since no recipe is selected yet
-        foreach (var slot in spawnedMaterialSlots) Destroy(slot);
-        spawnedMaterialSlots.Clear();
-        if (goldRequiredText != null) goldRequiredText.text = "";
-        if (weaponsNeededText != null) weaponsNeededText.gameObject.SetActive(false);
-        if (forgeButton != null) forgeButton.interactable = false;
-    }
-
-    /// <summary>
-    /// Update mastery progress bar and text
-    /// </summary>
     private void UpdateMasteryDisplay(ItemData weapon, string overrideClassName = null)
     {
         float currentMastery = 0f;
         string className = !string.IsNullOrEmpty(overrideClassName) ? overrideClassName : (weapon != null ? weapon.weaponClassName : "");
-        
-        if (Inventory.Instance != null && !string.IsNullOrEmpty(className))
-        {
-            currentMastery = Inventory.Instance.GetClassMastery(className);
-        }
 
-        float masteryPercent = currentMastery / ForgeManager.Instance.GetMaxMastery() * 100f;
+        if (Inventory.Instance != null && !string.IsNullOrEmpty(className))
+            currentMastery = Inventory.Instance.GetClassMastery(className);
+
+        float maxMastery = ForgeManager.Instance != null ? ForgeManager.Instance.GetMaxMastery() : 100f;
 
         if (masteryProgressBar != null)
         {
-            masteryProgressBar.maxValue = ForgeManager.Instance.GetMaxMastery();
+            masteryProgressBar.maxValue = maxMastery;
             masteryProgressBar.value = currentMastery;
         }
 
         if (masteryPercentText != null)
-        {
-            masteryPercentText.text = $"Mastery: {currentMastery:F1}/{ForgeManager.Instance.GetMaxMastery():F0}";
-        }
+            masteryPercentText.text = $"Mastery: {currentMastery:F1} / {maxMastery:F0}";
     }
 
-    /// <summary>
-    /// Display weapon stats and comparison if preview is available
-    /// </summary>
     private void UpdateStatsDisplay(ItemData weapon, ItemData resultWeapon = null)
     {
-        if (statsText == null) return;
+        if (statsText == null || weapon == null) return;
 
         var sb = new System.Text.StringBuilder();
         if (weapon.modifiers != null && weapon.modifiers.Count > 0)
         {
-            // 1. In ra Dòng Chính trước (Màu Vàng / Cam)
             foreach (var mod in weapon.modifiers)
             {
                 if (!mod.isMainStat) continue;
 
                 var sign = mod.value >= 0 ? "+" : "";
                 var val = mod.percent ? $"{sign}{mod.value}%" : $"{sign}{mod.value}";
-                
-                // If we have a preview, look for the same stat to show the difference
+
                 if (resultWeapon != null && resultWeapon.modifiers != null)
                 {
                     var resultMod = resultWeapon.modifiers.FirstOrDefault(m => m.stat == mod.stat && m.isMainStat);
@@ -582,78 +624,99 @@ public class ForgeUI : MonoBehaviour
                         {
                             var diffVal = resultMod.percent ? $"+{diff}%" : $"+{diff}";
                             var newVal = resultMod.percent ? $"{resultMod.value}%" : $"{resultMod.value}";
-                            
-                            // Rich text formatting for preview difference
                             sb.AppendLine($"<color=#FFB300><b>{mod.stat}: {mod.value} ➔ <color=#4CAF50>{newVal} ({diffVal})</color></b></color>");
                             continue;
                         }
                     }
                 }
-                
-                // Fallback to normal display if no result weapon or no difference
                 sb.AppendLine($"<color=#FFB300><b>{mod.stat}: {val}</b></color>");
             }
 
-            // 2. In ra Dòng Phụ (Màu Trắng/Xám)
             foreach (var mod in weapon.modifiers)
             {
                 if (mod.isMainStat) continue;
 
                 var sign = mod.value >= 0 ? "+" : "";
                 var val = mod.percent ? $"{sign}{mod.percentValue.ToString("0.##")}%" : $"{sign}{mod.value}";
-                
+
                 if (resultWeapon != null && resultWeapon.modifiers != null)
                 {
                     var resultMod = resultWeapon.modifiers.FirstOrDefault(m => m.stat == mod.stat && !m.isMainStat);
                     if (resultMod != null)
                     {
-                        // Sub stats value are generally compared via percentValue if they are percent
                         float diff = resultMod.percentValue > 0 ? (resultMod.percentValue - mod.percentValue) : (resultMod.value - mod.value);
                         if (diff > 0)
                         {
                             var diffVal = mod.percent ? $"+{diff.ToString("0.##")}%" : $"+{diff}";
                             var newVal = mod.percent ? $"{resultMod.percentValue.ToString("0.##")}%" : $"{resultMod.value}";
-                            
                             sb.AppendLine($"  <color=#DDDDDD>• {mod.stat}: {val} ➔ <color=#4CAF50>{newVal} ({diffVal})</color></color>");
                             continue;
                         }
                     }
                 }
-                
                 sb.AppendLine($"  <color=#DDDDDD>• {mod.stat}: {val}</color>");
             }
         }
 
+        if (resultWeapon != null && resultWeapon.modifiers != null)
+        {
+            foreach (var rMod in resultWeapon.modifiers)
+            {
+                bool alreadyShown = weapon.modifiers != null && weapon.modifiers.Any(m => m.stat == rMod.stat && m.isMainStat == rMod.isMainStat);
+                if (alreadyShown) continue;
+                var sign = rMod.value >= 0 ? "+" : "";
+                var val = rMod.percent ? $"{sign}{(rMod.percentValue > 0 ? rMod.percentValue : rMod.value):0.##}%" : $"{sign}{rMod.value}";
+                sb.AppendLine($"<color=#4CAF50>+ New {(rMod.isMainStat ? "" : "• ")}{rMod.stat}: {val}</color>");
+            }
+        }
+
+        ItemData skillSource = resultWeapon ?? weapon;
+        if (skillSource.hasSkill && !string.IsNullOrEmpty(skillSource.weaponSkill.skillName))
+        {
+            if (sb.Length > 0) sb.AppendLine();
+            sb.AppendLine($"<color=#D8BC76><b>Weapon Skill: {skillSource.weaponSkill.skillName}</b></color>");
+            if (!string.IsNullOrEmpty(skillSource.weaponSkill.description))
+                sb.AppendLine($"<color=#ADA28C>{skillSource.weaponSkill.description}</color>");
+        }
+
+        if (sb.Length == 0)
+            sb.Append("<color=#ADA28C>Blueprint forged with base item attributes.</color>");
+
         statsText.text = sb.ToString().TrimEnd();
     }
 
-    /// <summary>
-    /// Refresh material requirements display
-    /// </summary>
+    private void ClearMaterialSlots()
+    {
+        if (materialsListParent != null)
+        {
+            for (int i = materialsListParent.childCount - 1; i >= 0; i--)
+            {
+                var child = materialsListParent.GetChild(i);
+                child.SetParent(null, false);
+                child.gameObject.SetActive(false);
+                Destroy(child.gameObject);
+            }
+        }
+        spawnedMaterialSlots.Clear();
+    }
+
     private void RefreshMaterialRequirements()
     {
         if (currentRecipe == null) return;
-
-        if (materialsListParent == null) 
+        if (materialsListParent == null)
         {
-            Debug.LogError("[ForgeUI] materialsListParent is missing! Please re-assign it in the Inspector or reload your scene without saving.");
+            Debug.LogError("[ForgeUI] materialsListParent is missing!");
             return;
         }
 
-        // Clear existing material slots (including any placeholders left in the Editor)
-        foreach (Transform child in materialsListParent)
-        {
-            Destroy(child.gameObject);
-        }
-        spawnedMaterialSlots.Clear();
+        ClearMaterialSlots();
 
         var forgingSystem = ForgingSystem.Instance;
-
-        // Display required materials
-        if (materialSlotPrefab != null)
+        if (materialSlotPrefab != null && forgingSystem != null && currentRecipe.requiredMaterials != null)
         {
             foreach (var req in currentRecipe.requiredMaterials)
             {
+                if (req == null) continue;
                 GameObject slot = Instantiate(materialSlotPrefab, materialsListParent);
                 spawnedMaterialSlots.Add(slot);
 
@@ -661,32 +724,24 @@ public class ForgeUI : MonoBehaviour
                 if (materialUI != null && req.material != null)
                 {
                     int playerHas = forgingSystem.GetMaterialQuantity(req.material.materialID);
-                    var material = req.material;
-                    materialUI.SetMaterial(material, req.quantity, playerHas);
+                    materialUI.SetMaterial(req.material, req.quantity, playerHas);
                 }
             }
         }
 
-        // (Weapon requirements are intentionally no longer displayed, forging is pure material-based now)
-
-        // Update gold
-        if (goldRequiredText != null)
-        {
-            goldRequiredText.text = $"Gold: {currentRecipe.goldCost}";
-        }
-
-        if (weaponsNeededText != null)
-        {
-            weaponsNeededText.gameObject.SetActive(false); // Đã dùng Slot hiển thị vũ khí, ẩn dòng text cũ đi
-        }
-
-        // Check forge button interactability
+        RefreshGoldCostText();
+        if (weaponsNeededText != null) weaponsNeededText.gameObject.SetActive(false);
         UpdateForgeButtonState();
     }
 
-    /// <summary>
-    /// Update whether forge button can be clicked
-    /// </summary>
+    private void RefreshGoldCostText()
+    {
+        if (goldRequiredText == null || currentRecipe == null) return;
+        bool hasGold = PlayerStat.Instance != null && PlayerStat.Instance.CanSpendGold(currentRecipe.goldCost);
+        goldRequiredText.text = $"Forge Fee: {currentRecipe.goldCost:N0} Gold";
+        goldRequiredText.color = hasGold ? ColGold : ColBlocked;
+    }
+
     private void UpdateForgeButtonState()
     {
         if (forgeButton == null || currentRecipe == null || selectedWeapon == null) return;
@@ -700,49 +755,73 @@ public class ForgeUI : MonoBehaviour
             return;
         }
 
-        bool canForge = true;
+        string blockReason = null;
+        string targetClass = currentRecipe.resultItem != null ? currentRecipe.resultItem.weaponClassName : selectedWeapon.weaponClassName;
+        float currentMastery = Inventory.Instance.GetClassMastery(targetClass);
 
-        // Check Mastery
-        float currentMastery = Inventory.Instance.GetClassMastery(currentRecipe.resultItem.weaponClassName);
         if (currentMastery < currentRecipe.requiredMastery)
+            blockReason = $"Requires {currentRecipe.requiredMastery:F0} {targetClass} Mastery ({currentMastery:F1}/{currentRecipe.requiredMastery:F0})";
+        else if (!forgingSystem.HasMaterials(currentRecipe.requiredMaterials))
+            blockReason = "Missing required forging materials";
+        else if (!playerStat.CanSpendGold(currentRecipe.goldCost))
+            blockReason = $"Need {currentRecipe.goldCost:N0} Gold";
+        else
         {
-            canForge = false;
+            int targetTier = currentRecipe.resultItem != null ? currentRecipe.resultItem.itemTier : 1;
+            foreach (var req in currentRecipe.requiredMaterials)
+            {
+                if (req.material != null && req.material.rarity < targetTier - 1)
+                {
+                    blockReason = $"Material '{req.material.materialName}' rarity too low for Tier {targetTier}";
+                    break;
+                }
+            }
         }
 
-        // Check materials
-        if (!forgingSystem.HasMaterials(currentRecipe.requiredMaterials))
-            canForge = false;
-
-        // Check gold
-        if (!playerStat.CanSpendGold(currentRecipe.goldCost))
-            canForge = false;
-
+        bool canForge = string.IsNullOrEmpty(blockReason);
         forgeButton.interactable = canForge;
+        SetForgeButtonLabel(canForge ? $"FORGE — {currentRecipe.goldCost:N0} G" : "LOCKED");
+
+        if (statusFeedbackText != null && _feedbackClearTime < 0f)
+        {
+            statusFeedbackText.text = canForge ? "All requirements met — ready to forge!" : blockReason;
+            statusFeedbackText.color = canForge ? ColReady : ColBlocked;
+        }
     }
 
-    /// <summary>
-    /// Handle forge button click
-    /// </summary>
+    private void SetForgeButtonLabel(string text)
+    {
+        var label = forgeButton != null ? forgeButton.GetComponentInChildren<TMP_Text>() : null;
+        if (label != null) label.text = text;
+    }
+
     private void OnForgeButtonClicked()
     {
-        if (selectedWeapon == null || currentRecipe == null) return;
+        if (selectedWeapon == null || currentRecipe == null || ForgeManager.Instance == null) return;
 
-        // Attempt forge
-        var forgeManager = ForgeManager.Instance;
         var materials = currentRecipe.requiredMaterials
+            .Where(req => req != null && req.material != null)
             .Select(req => req.material)
             .ToList();
 
-        ItemData forgedWeapon = forgeManager.AttemptForge(currentRecipe, materials);
+        ItemData forgedWeapon = ForgeManager.Instance.AttemptForge(currentRecipe, materials);
         if (forgedWeapon != null)
         {
-            // Success!
-            Debug.Log($"Successfully forged: {forgedWeapon.itemName}");
-            ShowWeaponDetail(forgedWeapon);
+            if (statusFeedbackText != null)
+            {
+                statusFeedbackText.text = $"Forged {forgedWeapon.itemName}!";
+                statusFeedbackText.color = ColReady;
+                _feedbackClearTime = Time.unscaledTime + 3f;
+            }
+            UpdateHeaderGold(PlayerStat.Instance != null ? PlayerStat.Instance.GetGold() : 0);
+            RefreshMaterialRequirements();
+            UpdateMasteryDisplay(forgedWeapon);
         }
-        else
+        else if (statusFeedbackText != null)
         {
-            Debug.LogError("Forging failed!");
+            statusFeedbackText.text = "Forging failed — check requirements!";
+            statusFeedbackText.color = ColBlocked;
+            _feedbackClearTime = Time.unscaledTime + 2.5f;
         }
     }
 
@@ -753,23 +832,33 @@ public class ForgeUI : MonoBehaviour
             forgePanel.SetActive(false);
             if (detailPanel != null) detailPanel.SetActive(false);
             if (recipeBookPanel != null) recipeBookPanel.SetActive(false);
-            
+
+            if (Time.timeScale == 0f)
+                Time.timeScale = 1f;
+
             if (CursorManager.Instance != null) CursorManager.Instance.SetUIOpen(false);
         }
     }
 
-    private List<GameObject> spawnedRecipeSlots = new List<GameObject>();
+    public void ForceClose()
+    {
+        CloseForgeUI();
+    }
 
-    /// <summary>
-    /// Open the Recipe Book popup and populate it with all available recipes grouped by Weapon Class
-    /// </summary>
+    private readonly List<GameObject> spawnedRecipeSlots = new List<GameObject>();
+
     public void OpenRecipeBook()
     {
         if (recipeBookPanel == null) return;
         recipeBookPanel.SetActive(true);
 
-        // Clear old slots
-        foreach (var slot in spawnedRecipeSlots) Destroy(slot);
+        foreach (var slot in spawnedRecipeSlots)
+        {
+            if (slot == null) continue;
+            slot.transform.SetParent(null, false);
+            slot.SetActive(false);
+            Destroy(slot);
+        }
         spawnedRecipeSlots.Clear();
 
         if (recipeBookContentParent == null || recipeBookSlotPrefab == null) return;
@@ -778,20 +867,18 @@ public class ForgeUI : MonoBehaviour
         var forgeManager = ForgeManager.Instance;
         if (forgingSystem == null || forgeManager == null) return;
 
-        // Group recipes by weapon class of the result item
         var recipesByClass = forgingSystem.recipes
             .Select(r => new { Recipe = r, ResultItem = r.resultItem != null ? new ItemData(r.resultItem.itemID) : forgeManager.GetWeaponTemplate(r.resultItemID) })
             .Where(x => x.ResultItem != null)
             .GroupBy(x => x.ResultItem.weaponClassName)
-            .OrderBy(g => g.Key); // Sort by class (e.g. Bow, Greatsword...)
+            .OrderBy(g => g.Key);
 
         foreach (var group in recipesByClass)
         {
-            // Note: You can spawn a "Header" prefab here to show group.Key (the class name) if you want to visually separate them.
-
             foreach (var item in group)
             {
                 GameObject slot = Instantiate(recipeBookSlotPrefab, recipeBookContentParent);
+                slot.SetActive(true);
                 spawnedRecipeSlots.Add(slot);
 
                 var slotUI = slot.GetComponent<RecipeBookSlotUI>();
@@ -800,77 +887,6 @@ public class ForgeUI : MonoBehaviour
                     slotUI.SetRecipe(item.Recipe, item.ResultItem);
                 }
             }
-        }
-    }
-
-    /// <summary>
-    /// Open the Advanced Weapons popup and show weapons of the same class
-    /// </summary>
-
-}
-
-/// <summary>
-/// UI for individual recipe in the Recipe Book popup
-/// </summary>
-public class RecipeBookSlotUI : MonoBehaviour
-{
-    public Image resultWeaponIcon;
-    public TMP_Text resultWeaponNameText;
-    public TMP_Text weaponClassText;
-    public TMP_Text requirementsText; // To list what is needed (e.g. Base Weapon + Materials)
-
-    public void SetRecipe(ForgingRecipe recipe, ItemData resultWeapon)
-    {
-        if (resultWeaponIcon != null)
-            resultWeaponIcon.sprite = string.IsNullOrEmpty(resultWeapon.iconPath) ? null : Resources.Load<Sprite>(resultWeapon.iconPath);
-        
-        if (resultWeaponNameText != null)
-            resultWeaponNameText.text = resultWeapon.itemName;
-            
-        if (weaponClassText != null)
-            weaponClassText.text = $"Class: {resultWeapon.weaponClassName}";
-
-        if (requirementsText != null)
-        {
-            var sb = new System.Text.StringBuilder();
-            
-            // Show base weapon required
-            if (recipe.requiredWeapons != null && recipe.requiredWeapons.Count > 0)
-            {
-                var reqW = recipe.requiredWeapons[0];
-                if (reqW != null && reqW.weapon != null) sb.Append($"Base: {reqW.weapon.itemName}\n");
-            }
-
-            // Show materials
-            if (recipe.requiredMaterials != null && recipe.requiredMaterials.Count > 0)
-            {
-                sb.Append("Mats: ");
-                var forgingSystem = ForgingSystem.Instance;
-                foreach (var req in recipe.requiredMaterials)
-                {
-                    var mat = req.material;
-                    if (mat != null) sb.Append($"{req.quantity}x {mat.materialName}, ");
-                }
-            }
-            
-            requirementsText.text = sb.ToString().TrimEnd(',', ' ');
-        }
-    }
-}
-
-/// <summary>
-/// Simple progress bar component for mastery display
-/// </summary>
-public class ProgressBar : MonoBehaviour
-{
-    public Image fillImage;
-    public TMP_Text valueText;
-
-    public void SetValue(float current, float max)
-    {
-        if (fillImage != null)
-        {
-            fillImage.fillAmount = current / max;
         }
     }
 }

@@ -185,6 +185,10 @@ public class InventoryUI : MonoBehaviour
             var shopMgr = FindAnyObjectByType<ShopManager>();
             if (shopMgr != null && shopMgr.IsShopOpen)
                 shopMgr.CloseShop();
+
+            var forgeUi = FindAnyObjectByType<ForgeUI>();
+            if (forgeUi != null && forgeUi.IsOpen)
+                forgeUi.ForceClose();
         }
 
         visible = opening;

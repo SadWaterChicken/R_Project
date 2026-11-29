@@ -130,11 +130,16 @@ public class ItemData
         itemID = id;
         stack = s;
         // Optionally auto-load base data here to get base modifiers if needed
-        if (BaseData != null && modifiers.Count == 0)
+        if (BaseData != null)
         {
-            foreach (var m in BaseData.baseModifiers)
+            itemTier = Mathf.Max(1, BaseData.itemTier);
+            rarity = Mathf.Max(1, BaseData.rarity);
+            if (modifiers.Count == 0)
             {
-                modifiers.Add(new StatMod { stat = m.stat, value = m.value, percent = m.percent, percentValue = m.percentValue, isMainStat = m.isMainStat, statTier = m.statTier });
+                foreach (var m in BaseData.baseModifiers)
+                {
+                    modifiers.Add(new StatMod { stat = m.stat, value = m.value, percent = m.percent, percentValue = m.percentValue, isMainStat = m.isMainStat, statTier = m.statTier });
+                }
             }
         }
     }

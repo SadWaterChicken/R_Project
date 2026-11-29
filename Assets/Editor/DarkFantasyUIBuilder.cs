@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace RProject.EditorTools
 {
     [InitializeOnLoad]
-    public static class DarkFantasyUIBuilder
+    public static partial class DarkFantasyUIBuilder
     {
         private const string PrefKey = "RProject_DarkFantasyUI_Built_v1";
         private const string ThemeDir = "Assets/Art/UI_Theme";
@@ -21,6 +21,8 @@ namespace RProject.EditorTools
         private const string ShopItemSlotPrefabPath = "Assets/Prefab/UI/ShopItemSlot.prefab";
         private const string ShopPanelPrefabPath = "Assets/Prefab/UI/ShopPanel.prefab";
         private const string InventoryPanelPrefabPath = "Assets/Prefab/UI/InventoryPanel.prefab";
+        private const string MaterialSlotPrefabPath = "Assets/Prefab/UI/MaterialSlot.prefab";
+        private const string PanelForgePrefabPath = "Assets/Prefab/UI/Panel_Forge.prefab";
 
         private const string SkillSlotPath = "Assets/Art/SkillSlot.png";
         private const string FontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
@@ -79,7 +81,7 @@ namespace RProject.EditorTools
             };
         }
 
-        [MenuItem("Tools/R-Project/Rebuild Shop & Inventory UI (LocScene)")]
+        [MenuItem("Tools/R-Project/Rebuild Shop, Inventory & Forge UI (LocScene)")]
         public static void RebuildFromMenu()
         {
             EditorPrefs.SetBool(PrefKey, true);
@@ -104,16 +106,18 @@ namespace RProject.EditorTools
             RebuildShopItemSlotPrefab(theme);
             RebuildShopPanelPrefab(theme);
             RebuildInventoryPanelPrefab(theme);
+            RebuildMaterialSlotPrefab(theme);
+            RebuildPanelForgePrefab(theme);
 
             AssetDatabase.SaveAssets();
             ApplyToLocScene();
 
-            Debug.Log("[DarkFantasyUIBuilder] Rebuilt Dark Fantasy Shop & Inventory UI and applied to LocScene.");
+            Debug.Log("[DarkFantasyUIBuilder] Rebuilt Dark Fantasy Shop, Inventory & Forge UI and applied to LocScene.");
             if (showDialog)
             {
                 EditorUtility.DisplayDialog(
                     "Dark Fantasy UI Rebuilt",
-                    "Shop & Inventory prefabs and LocScene UI have been rebuilt cleanly.",
+                    "Shop, Inventory & Forge prefabs and LocScene UI have been rebuilt cleanly.",
                     "OK");
             }
         }
@@ -184,11 +188,9 @@ namespace RProject.EditorTools
             int d = EdgeDistance(x, y, w, h);
             int corner = CornerLInf(x, y, w, h);
 
-            // Outer transparent bevel for crisp shadow edge
             if (d == 0) return new Color(0.02f, 0.015f, 0.025f, 0.90f);
-            if (d == 1 || d == 2) return new Color(0.18f, 0.16f, 0.21f, 1f); // Forged iron outer rim
+            if (d == 1 || d == 2) return new Color(0.18f, 0.16f, 0.21f, 1f);
 
-            // Ornate corner gold bracket plates
             if (corner <= 12 && (d <= 6 || corner == 12))
             {
                 if (corner >= 10 || d == 3)
@@ -196,13 +198,11 @@ namespace RProject.EditorTools
                 return new Color(0.32f, 0.27f, 0.20f, 1f);
             }
 
-            // Gold filigree line inside outer bevel
             if (d == 3) return new Color(0.68f, 0.57f, 0.34f, 0.95f);
             if (d == 4) return new Color(0.05f, 0.045f, 0.06f, 1f);
             if (d == 5 || d == 6) return new Color(0.14f, 0.125f, 0.165f, 1f);
             if (d == 7) return new Color(0.45f, 0.38f, 0.24f, 0.75f);
 
-            // Subtle vertical gradient obsidian fill (white-biased? Keep white-ish? No, window frame uses white tint or slight tint; keep base dark!)
             float v = (float)y / h;
             return Color.Lerp(new Color(0.84f, 0.82f, 0.88f, 0.98f), new Color(1f, 0.98f, 1f, 0.98f), v);
         }
@@ -217,7 +217,6 @@ namespace RProject.EditorTools
             if (corner <= 6 && d <= 2) return new Color(0.75f, 0.64f, 0.38f, 0.95f);
             if (d == 2) return new Color(0.48f, 0.40f, 0.24f, 0.65f);
 
-            // White base inside so Image.color controls exact dark slate tint cleanly
             float v = (float)y / h;
             return Color.Lerp(new Color(0.88f, 0.87f, 0.92f, 1f), Color.white, v);
         }
@@ -244,7 +243,6 @@ namespace RProject.EditorTools
             if (corner <= 5 && d <= 2) return new Color(0.92f, 0.82f, 0.55f, 1f);
             if (d == 2) return new Color(0.35f, 0.31f, 0.25f, 0.85f);
 
-            // Metallic vertical sheen in white/grey so Image.color tints the button cleanly
             float v = (float)y / h;
             return Color.Lerp(new Color(0.76f, 0.75f, 0.80f, 1f), new Color(1.0f, 0.99f, 0.97f, 1f), v);
         }
@@ -255,7 +253,6 @@ namespace RProject.EditorTools
             float ny = Mathf.Abs((y / (float)(h - 1)) * 2f - 1f);
             float alpha = Mathf.Clamp01(1f - nx * 0.85f) * Mathf.Clamp01(1f - ny * 0.85f);
 
-            // Center diamond highlight
             float distCenter = Mathf.Abs(x - w * 0.5f) + Mathf.Abs(y - h * 0.5f);
             if (distCenter <= 3.5f)
                 return new Color(0.95f, 0.84f, 0.55f, 1f);
@@ -365,7 +362,6 @@ namespace RProject.EditorTools
                 ConfigureButtonColors(btn, Color.white, new Color(1.08f, 1.02f, 0.88f, 1f), new Color(0.75f, 0.72f, 0.65f, 1f));
                 btn.targetGraphic = bg;
 
-                // Inner socket shade
                 var socket = CreateUIObject("SocketBG", root.transform);
                 StretchFull(socket, 7, 7, 7, 7);
                 var socketImg = socket.AddComponent<Image>();
@@ -374,7 +370,6 @@ namespace RProject.EditorTools
                 socketImg.color = ColSlotSocket;
                 socketImg.raycastTarget = false;
 
-                // Subtle rune placeholder if item icon is missing in Resources
                 var emptyGo = CreateUIObject("EmptyIconFallback", root.transform);
                 StretchFull(emptyGo, 18, 18, 18, 18);
                 var emptyImg = emptyGo.AddComponent<Image>();
@@ -383,14 +378,12 @@ namespace RProject.EditorTools
                 emptyImg.raycastTarget = false;
                 emptyGo.SetActive(false);
 
-                // Icon
                 var iconGo = CreateUIObject("Icon", root.transform);
                 StretchFull(iconGo, 14, 14, 14, 14);
                 var iconImg = iconGo.AddComponent<Image>();
                 iconImg.preserveAspect = true;
                 iconImg.raycastTarget = false;
 
-                // Selection highlight frame
                 var selGo = CreateUIObject("SelectedHighlight", root.transform);
                 StretchFull(selGo, -2, -2, -2, -2);
                 var selImg = selGo.AddComponent<Image>();
@@ -400,7 +393,6 @@ namespace RProject.EditorTools
                 selImg.raycastTarget = false;
                 selGo.SetActive(false);
 
-                // Top-left Mastery Tier Badge
                 var masteryGo = CreateUIObject("MasteryText", root.transform);
                 var masteryRt = masteryGo.GetComponent<RectTransform>();
                 masteryRt.anchorMin = new Vector2(0, 1);
@@ -411,7 +403,6 @@ namespace RProject.EditorTools
                 var masteryTmp = AddTMP(masteryGo, theme.Font, "", 14, ColGold, TextAlignmentOptions.TopLeft, FontStyles.Bold);
                 masteryTmp.raycastTarget = false;
 
-                // Top-right Equipped Badge
                 var eqGo = CreateUIObject("EquippedBadge", root.transform);
                 var eqRt = eqGo.GetComponent<RectTransform>();
                 eqRt.anchorMin = new Vector2(1, 1);
@@ -431,7 +422,6 @@ namespace RProject.EditorTools
                 eqTmp.raycastTarget = false;
                 eqGo.SetActive(false);
 
-                // Bottom-right Quantity Text
                 var qtyGo = CreateUIObject("QtyText", root.transform);
                 var qtyRt = qtyGo.GetComponent<RectTransform>();
                 qtyRt.anchorMin = new Vector2(0, 0);
@@ -442,7 +432,6 @@ namespace RProject.EditorTools
                 var qtyTmp = AddTMP(qtyGo, theme.Font, "", 14, ColIvory, TextAlignmentOptions.BottomRight, FontStyles.Bold);
                 qtyTmp.raycastTarget = false;
 
-                // Wire ItemSlotUI
                 var slotUI = EnsureComponent<ItemSlotUI>(root);
                 slotUI.icon = iconImg;
                 slotUI.qtyText = qtyTmp;
@@ -486,7 +475,6 @@ namespace RProject.EditorTools
                 ConfigureButtonColors(btn, ColSubPanel, new Color(0.18f, 0.16f, 0.21f, 1f), new Color(0.09f, 0.08f, 0.11f, 1f));
                 btn.targetGraphic = cardImg;
 
-                // Socket frame centered at top
                 var socketFrame = CreateUIObject("SlotFrame", root.transform);
                 var frameRt = socketFrame.GetComponent<RectTransform>();
                 frameRt.anchorMin = new Vector2(0.5f, 1f);
@@ -522,7 +510,6 @@ namespace RProject.EditorTools
                 iconImg.preserveAspect = true;
                 iconImg.raycastTarget = false;
 
-                // Top-right Equipped Badge inside SlotFrame
                 var eqGo = CreateUIObject("EquippedBadge", socketFrame.transform);
                 var eqRt = eqGo.GetComponent<RectTransform>();
                 eqRt.anchorMin = new Vector2(1, 1);
@@ -540,7 +527,6 @@ namespace RProject.EditorTools
                 AddTMP(eqTxtGo, theme.Font, "E", 12, ColIvory, TextAlignmentOptions.Center, FontStyles.Bold).raycastTarget = false;
                 eqGo.SetActive(false);
 
-                // Top-left Owned Count Badge inside SlotFrame
                 var ownGo = CreateUIObject("OwnedBadge", socketFrame.transform);
                 var ownRt = ownGo.GetComponent<RectTransform>();
                 ownRt.anchorMin = new Vector2(0, 1);
@@ -559,7 +545,6 @@ namespace RProject.EditorTools
                 ownTmp.raycastTarget = false;
                 ownGo.SetActive(false);
 
-                // Card selection highlight border
                 var selGo = CreateUIObject("SelectedHighlight", root.transform);
                 StretchFull(selGo, -2, -2, -2, -2);
                 var selImg = selGo.AddComponent<Image>();
@@ -569,7 +554,6 @@ namespace RProject.EditorTools
                 selImg.raycastTarget = false;
                 selGo.SetActive(false);
 
-                // Item Name
                 var nameGo = CreateUIObject("NameText", root.transform);
                 var nameRt = nameGo.GetComponent<RectTransform>();
                 nameRt.anchorMin = new Vector2(0, 0);
@@ -582,7 +566,6 @@ namespace RProject.EditorTools
                 nameTmp.overflowMode = TextOverflowModes.Ellipsis;
                 nameTmp.raycastTarget = false;
 
-                // Price Bar at bottom
                 var priceGo = CreateUIObject("PriceText", root.transform);
                 var priceRt = priceGo.GetComponent<RectTransform>();
                 priceRt.anchorMin = new Vector2(0, 0);
@@ -629,16 +612,13 @@ namespace RProject.EditorTools
             try
             {
                 ClearChildren(root);
-                var rootRt = EnsureRectTransform(root);
                 StretchFull(root, 0, 0, 0, 0);
 
-                // Modal dimmer backdrop
                 var backdrop = EnsureComponent<Image>(root);
                 backdrop.sprite = null;
                 backdrop.color = ColVignette;
                 backdrop.raycastTarget = true;
 
-                // Main Window Frame (centered 1480 x 840)
                 var window = CreateUIObject("WindowFrame", root.transform);
                 var winRt = window.GetComponent<RectTransform>();
                 winRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -651,7 +631,6 @@ namespace RProject.EditorTools
                 winImg.type = Image.Type.Sliced;
                 winImg.color = ColObsidian;
 
-                // Header Banner
                 var header = CreateUIObject("HeaderBanner", window.transform);
                 var headRt = header.GetComponent<RectTransform>();
                 headRt.anchorMin = new Vector2(0, 1);
@@ -664,7 +643,6 @@ namespace RProject.EditorTools
                 headImg.type = Image.Type.Sliced;
                 headImg.color = Color.white;
 
-                // Shop Title (Left)
                 var titleGo = CreateUIObject("ShopName", header.transform);
                 var titleRt = titleGo.GetComponent<RectTransform>();
                 titleRt.anchorMin = new Vector2(0, 0);
@@ -673,7 +651,6 @@ namespace RProject.EditorTools
                 titleRt.offsetMax = new Vector2(0, -4);
                 var titleTmp = AddTMP(titleGo, theme.Font, "MERCHANT WARES", 28, ColGold, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
 
-                // Mode Tabs (BUY WARES / SELL GEAR)
                 var tabRow = CreateUIObject("ShopModeTabs", header.transform);
                 var tabRt = tabRow.GetComponent<RectTransform>();
                 tabRt.anchorMin = new Vector2(0.30f, 0.5f);
@@ -691,7 +668,6 @@ namespace RProject.EditorTools
                 var buyTabBtn = CreateStyledButton("BuyTabButton", tabRow.transform, theme, "BUY WARES", ColGoldDim, 16, ColIvory);
                 var sellTabBtn = CreateStyledButton("SellTabButton", tabRow.transform, theme, "SELL GEAR", ColBtnNeutral, 16, ColIvory);
 
-                // Gold Coin Badge (Right of header, before close X)
                 var goldBadge = CreateUIObject("GoldBadge", header.transform);
                 var goldBadgeRt = goldBadge.GetComponent<RectTransform>();
                 goldBadgeRt.anchorMin = new Vector2(1, 0.5f);
@@ -708,7 +684,6 @@ namespace RProject.EditorTools
                 StretchFull(goldTxtGo, 12, 12, 2, 2);
                 var goldTmp = AddTMP(goldTxtGo, theme.Font, "0 Gold", 21, ColGold, TextAlignmentOptions.Center, FontStyles.Bold);
 
-                // Close Shop Button (X)
                 var closeBtn = CreateStyledButton("CloseButton", header.transform, theme, "X", ColBtnDanger, 20, ColIvory);
                 var closeRt = closeBtn.GetComponent<RectTransform>();
                 closeRt.anchorMin = new Vector2(1, 0.5f);
@@ -717,7 +692,6 @@ namespace RProject.EditorTools
                 closeRt.anchoredPosition = new Vector2(-18, 0);
                 closeRt.sizeDelta = new Vector2(46, 44);
 
-                // Left Column: Wares Grid
                 var leftCol = CreateUIObject("WaresPanel", window.transform);
                 var leftRt = leftCol.GetComponent<RectTransform>();
                 leftRt.anchorMin = new Vector2(0, 0);
@@ -737,7 +711,6 @@ namespace RProject.EditorTools
                 leftHeadRt.anchoredPosition = new Vector2(0, -10);
                 leftHeadRt.sizeDelta = new Vector2(-24, 38);
 
-                // Category Filter Bar
                 var filterRow = CreateUIObject("FilterRow", leftCol.transform);
                 var filterRt = filterRow.GetComponent<RectTransform>();
                 filterRt.anchorMin = new Vector2(0, 1);
@@ -763,7 +736,6 @@ namespace RProject.EditorTools
                 scrollRt.offsetMin = new Vector2(10, 12);
                 scrollRt.offsetMax = new Vector2(-10, -90);
 
-                // Right Column: Item Inspector
                 var rightCol = CreateUIObject("InspectorPanel", window.transform);
                 var rightRt = rightCol.GetComponent<RectTransform>();
                 rightRt.anchorMin = new Vector2(0.58f, 0);
@@ -775,7 +747,6 @@ namespace RProject.EditorTools
                 rightImg.type = Image.Type.Sliced;
                 rightImg.color = ColSubPanel;
 
-                // Empty State Hint (sits behind ItemDetail)
                 var emptyHint = CreateUIObject("EmptySelectionHint", rightCol.transform);
                 StretchFull(emptyHint, 40, 40, 40, 40);
                 var emptyTmp = AddTMP(
@@ -787,7 +758,6 @@ namespace RProject.EditorTools
                     TextAlignmentOptions.Center,
                     FontStyles.Normal);
 
-                // ItemDetail Panel (toggled on/off by ShopUI)
                 var detailPanel = CreateUIObject("ItemDetail", rightCol.transform);
                 StretchFull(detailPanel, 0, 0, 0, 0);
                 var detailBg = detailPanel.AddComponent<Image>();
@@ -795,7 +765,6 @@ namespace RProject.EditorTools
                 detailBg.type = Image.Type.Sliced;
                 detailBg.color = new Color(ColSubPanel.r, ColSubPanel.g, ColSubPanel.b, 1f);
 
-                // Close Detail Button (top right of Inspector)
                 var closeDetailBtn = CreateStyledButton("CloseDetailButton", detailPanel.transform, theme, "X", ColBtnNeutral, 16, ColParchment);
                 var closeDetRt = closeDetailBtn.GetComponent<RectTransform>();
                 closeDetRt.anchorMin = new Vector2(1, 1);
@@ -804,7 +773,6 @@ namespace RProject.EditorTools
                 closeDetRt.anchoredPosition = new Vector2(-14, -14);
                 closeDetRt.sizeDelta = new Vector2(36, 36);
 
-                // Large Framed Preview Icon
                 var iconFrame = CreateUIObject("DetailIconFrame", detailPanel.transform);
                 var iconFrameRt = iconFrame.GetComponent<RectTransform>();
                 iconFrameRt.anchorMin = new Vector2(0.5f, 1);
@@ -829,7 +797,6 @@ namespace RProject.EditorTools
                 var iconLargeImg = iconLargeGo.AddComponent<Image>();
                 iconLargeImg.preserveAspect = true;
 
-                // Item Name
                 var detNameGo = CreateUIObject("NameText", detailPanel.transform);
                 var detNameRt = detNameGo.GetComponent<RectTransform>();
                 detNameRt.anchorMin = new Vector2(0, 1);
@@ -839,7 +806,6 @@ namespace RProject.EditorTools
                 detNameRt.sizeDelta = new Vector2(-36, 40);
                 var detNameTmp = AddTMP(detNameGo, theme.Font, "Item Name", 25, ColGold, TextAlignmentOptions.Center, FontStyles.Bold);
 
-                // Ornamental Divider
                 var div1 = CreateDivider("DividerTop", detailPanel.transform, theme);
                 var div1Rt = div1.GetComponent<RectTransform>();
                 div1Rt.anchorMin = new Vector2(0.08f, 1);
@@ -848,7 +814,6 @@ namespace RProject.EditorTools
                 div1Rt.anchoredPosition = new Vector2(0, -216);
                 div1Rt.sizeDelta = new Vector2(0, 6);
 
-                // Description
                 var detDescGo = CreateUIObject("DescText", detailPanel.transform);
                 var detDescRt = detDescGo.GetComponent<RectTransform>();
                 detDescRt.anchorMin = new Vector2(0, 1);
@@ -860,7 +825,6 @@ namespace RProject.EditorTools
                 detDescTmp.textWrappingMode = TextWrappingModes.Normal;
                 detDescTmp.overflowMode = TextOverflowModes.Ellipsis;
 
-                // Stats Box
                 var statsBox = CreateUIObject("StatsBox", detailPanel.transform);
                 var statsBoxRt = statsBox.GetComponent<RectTransform>();
                 statsBoxRt.anchorMin = new Vector2(0, 0);
@@ -877,7 +841,6 @@ namespace RProject.EditorTools
                 var detStatsTmp = AddTMP(detStatsGo, theme.Font, "", 17, ColIvory, TextAlignmentOptions.TopLeft, FontStyles.Normal);
                 detStatsTmp.textWrappingMode = TextWrappingModes.Normal;
 
-                // Price Display Row
                 var detPriceGo = CreateUIObject("PriceText", detailPanel.transform);
                 var detPriceRt = detPriceGo.GetComponent<RectTransform>();
                 detPriceRt.anchorMin = new Vector2(0, 0);
@@ -887,7 +850,6 @@ namespace RProject.EditorTools
                 detPriceRt.sizeDelta = new Vector2(-44, 34);
                 var detPriceTmp = AddTMP(detPriceGo, theme.Font, "0 Gold", 23, ColGold, TextAlignmentOptions.Center, FontStyles.Bold);
 
-                // Transaction Feedback Line
                 var feedbackGo = CreateUIObject("StatusFeedback", detailPanel.transform);
                 var fbRt = feedbackGo.GetComponent<RectTransform>();
                 fbRt.anchorMin = new Vector2(0, 0);
@@ -897,7 +859,6 @@ namespace RProject.EditorTools
                 fbRt.sizeDelta = new Vector2(-44, 26);
                 var feedbackTmp = AddTMP(feedbackGo, theme.Font, "", 15, ColIvory, TextAlignmentOptions.Center, FontStyles.Bold);
 
-                // Buy & Sell Buttons Row
                 var buyBtn = CreateStyledButton("BuyButton", detailPanel.transform, theme, "BUY ITEM", ColBtnPrimary, 17, ColIvory);
                 var buyRt = buyBtn.GetComponent<RectTransform>();
                 buyRt.anchorMin = new Vector2(0.06f, 0);
@@ -916,7 +877,6 @@ namespace RProject.EditorTools
 
                 detailPanel.SetActive(false);
 
-                // Wire ShopUI
                 var shopItemPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ShopItemSlotPrefabPath);
                 var shopUI = EnsureComponent<ShopUI>(root);
                 shopUI.shopTitle = titleTmp;
@@ -975,7 +935,6 @@ namespace RProject.EditorTools
                 backdrop.color = ColVignette;
                 backdrop.raycastTarget = true;
 
-                // Main Window Frame (1720 x 900 centered cleanly inside 1920x1080 CanvasScaler)
                 var window = CreateUIObject("WindowFrame", root.transform);
                 var winRt = window.GetComponent<RectTransform>();
                 winRt.anchorMin = new Vector2(0.5f, 0.5f);
@@ -988,7 +947,6 @@ namespace RProject.EditorTools
                 winImg.type = Image.Type.Sliced;
                 winImg.color = ColObsidian;
 
-                // Header Banner
                 var header = CreateUIObject("HeaderBanner", window.transform);
                 var headRt = header.GetComponent<RectTransform>();
                 headRt.anchorMin = new Vector2(0, 1);
@@ -1005,7 +963,6 @@ namespace RProject.EditorTools
                 StretchFull(titleGo, 28, 320, 4, 4);
                 AddTMP(titleGo, theme.Font, "ADVENTURER ARMORY  &  INVENTORY", 28, ColGold, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
 
-                // Gold Badge in Inventory Header
                 var invGoldBadge = CreateUIObject("HeaderGoldBadge", header.transform);
                 var invGoldRt = invGoldBadge.GetComponent<RectTransform>();
                 invGoldRt.anchorMin = new Vector2(1, 0.5f);
@@ -1029,7 +986,6 @@ namespace RProject.EditorTools
                 closeInvRt.anchoredPosition = new Vector2(-16, 0);
                 closeInvRt.sizeDelta = new Vector2(44, 42);
 
-                // Body Area (Horizontal 3-column layout)
                 var body = CreateUIObject("BodyContainer", window.transform);
                 var bodyRt = body.GetComponent<RectTransform>();
                 bodyRt.anchorMin = Vector2.zero;
@@ -1043,7 +999,6 @@ namespace RProject.EditorTools
                 bodyLayout.childForceExpandWidth = false;
                 bodyLayout.childForceExpandHeight = true;
 
-                // === COLUMN 1: BACKPACK (Inventory List) ===
                 var leftCol = CreateColumnPanel("IventoryListPanel", body.transform, theme, 540, 0.32f);
                 var leftTitle = CreateSectionTitle("BackpackTitle", leftCol.transform, theme, "BACKPACK");
                 AnchorTopStretch(leftTitle, -10, 38);
@@ -1074,7 +1029,6 @@ namespace RProject.EditorTools
                 invScrollRt.offsetMin = new Vector2(8, 12);
                 invScrollRt.offsetMax = new Vector2(-8, -90);
 
-                // === COLUMN 2: CHARACTER STATUS / ITEM INSPECTOR ===
                 var centerCol = CreateColumnPanel("CenterColumn", body.transform, theme, 660, 0.40f);
                 var statusPanel = BuildPlayerStatusSubPanel(centerCol.transform, theme);
                 var detailPanel = BuildInventoryDetailSubPanel(
@@ -1091,11 +1045,9 @@ namespace RProject.EditorTools
                     out Button useBtn,
                     out Button closeDetBtn);
 
-                // === COLUMN 3: EQUIPMENT PAPER-DOLL ===
                 var rightCol = CreateColumnPanel("EquipmentPanel", body.transform, theme, 440, 0.28f);
                 BuildEquipmentSubPanel(rightCol, theme);
 
-                // Wire InventoryUI
                 var itemSlotPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ItemSlotPrefabPath);
                 var invUI = EnsureComponent<InventoryUI>(root);
                 invUI.itemSlotPrefab = itemSlotPrefab;
@@ -1136,7 +1088,6 @@ namespace RProject.EditorTools
             var title = CreateSectionTitle("StatusTitle", panel.transform, theme, "CHARACTER ATTRIBUTES");
             AnchorTopStretch(title, -10, 38);
 
-            // Scrollable status interior to prevent any clipping on any resolution
             var scroll = CreateVerticalScrollView("StatusScroll", panel.transform, theme, 8, new RectOffset(14, 14, 8, 12));
             var scrollRt = scroll.ScrollRect.GetComponent<RectTransform>();
             scrollRt.anchorMin = Vector2.zero;
@@ -1146,14 +1097,12 @@ namespace RProject.EditorTools
 
             var c = scroll.Content;
 
-            // --- Section: Vitals & Defense Bars ---
             CreateSubHeader(c, theme, "VITALS & PROTECTION");
             var hpBar = CreateLabeledStatusSlider(c, theme, "HEALTH", ColBarHealth, out TMP_Text curHpTxt);
             var mpBar = CreateLabeledStatusSlider(c, theme, "MANA", ColBarMana, out TMP_Text curMpTxt);
             var sanBar = CreateLabeledStatusSlider(c, theme, "SANITY", ColBarSanity, out TMP_Text curSanTxt);
             var shBar = CreateLabeledStatusSlider(c, theme, "SHIELD", ColBarShield, out TMP_Text curShTxt);
 
-            // --- Section: Combat & Core Stats (2-column cards) ---
             CreateSubHeader(c, theme, "COMBAT & ECONOMY");
             var grid = CreateUIObject("StatsGrid", c);
             var gridLe = grid.AddComponent<LayoutElement>();
@@ -1188,19 +1137,17 @@ namespace RProject.EditorTools
             var goldTxt = CreateStatCell(grid.transform, theme, "Gold");
             var energyTxt = CreateStatCell(grid.transform, theme, "Energy");
 
-            // --- Section: Weapon Masteries (All 9 including DualBlades) ---
             CreateSubHeader(c, theme, "WEAPON MASTERIES");
-            var gsRow = CreateMasteryRow(c, theme, "Greatsword", out Slider gsSlider, out TMP_Text gsTxt);
-            var katRow = CreateMasteryRow(c, theme, "Katana", out Slider katSlider, out TMP_Text katTxt);
-            var whRow = CreateMasteryRow(c, theme, "Warhammer", out Slider whSlider, out TMP_Text whTxt);
-            var gaRow = CreateMasteryRow(c, theme, "Greataxe", out Slider gaSlider, out TMP_Text gaTxt);
-            var spRow = CreateMasteryRow(c, theme, "Spear", out Slider spSlider, out TMP_Text spTxt);
-            var bowRow = CreateMasteryRow(c, theme, "Bow", out Slider bowSlider, out TMP_Text bowTxt);
-            var stRow = CreateMasteryRow(c, theme, "Staff", out Slider stSlider, out TMP_Text stTxt);
-            var orbRow = CreateMasteryRow(c, theme, "Orb", out Slider orbSlider, out TMP_Text orbTxt);
-            var dbRow = CreateMasteryRow(c, theme, "Dual Blades", out Slider dbSlider, out TMP_Text dbTxt);
+            CreateMasteryRow(c, theme, "Greatsword", out Slider gsSlider, out TMP_Text gsTxt);
+            CreateMasteryRow(c, theme, "Katana", out Slider katSlider, out TMP_Text katTxt);
+            CreateMasteryRow(c, theme, "Warhammer", out Slider whSlider, out TMP_Text whTxt);
+            CreateMasteryRow(c, theme, "Greataxe", out Slider gaSlider, out TMP_Text gaTxt);
+            CreateMasteryRow(c, theme, "Spear", out Slider spSlider, out TMP_Text spTxt);
+            CreateMasteryRow(c, theme, "Bow", out Slider bowSlider, out TMP_Text bowTxt);
+            CreateMasteryRow(c, theme, "Staff", out Slider stSlider, out TMP_Text stTxt);
+            CreateMasteryRow(c, theme, "Orb", out Slider orbSlider, out TMP_Text orbTxt);
+            CreateMasteryRow(c, theme, "Dual Blades", out Slider dbSlider, out TMP_Text dbTxt);
 
-            // Wire PlayerStatusUI
             var statusUI = panel.AddComponent<PlayerStatusUI>();
             statusUI.maxHealthText = maxHpTxt;
             statusUI.currentHealthText = curHpTxt;
@@ -1277,7 +1224,6 @@ namespace RProject.EditorTools
             var title = CreateSectionTitle("DetailHeader", panel.transform, theme, "ITEM INSPECTOR");
             AnchorTopStretch(title, -10, 38);
 
-            // Top Right Back Button
             closeDetailButton = CreateStyledButton("ClossDetail", panel.transform, theme, "BACK", ColBtnNeutral, 15, ColParchment);
             var backRt = closeDetailButton.GetComponent<RectTransform>();
             backRt.anchorMin = new Vector2(1, 1);
@@ -1286,7 +1232,6 @@ namespace RProject.EditorTools
             backRt.anchoredPosition = new Vector2(-14, -12);
             backRt.sizeDelta = new Vector2(88, 34);
 
-            // Item Icon Frame
             var iconFrame = CreateUIObject("IconFrame", panel.transform);
             var iconFrameRt = iconFrame.GetComponent<RectTransform>();
             iconFrameRt.anchorMin = new Vector2(0.5f, 1);
@@ -1310,7 +1255,6 @@ namespace RProject.EditorTools
             detailIcon = iconGo.AddComponent<Image>();
             detailIcon.preserveAspect = true;
 
-            // Name
             var nameGo = CreateUIObject("IconName", panel.transform);
             var nameRt = nameGo.GetComponent<RectTransform>();
             nameRt.anchorMin = new Vector2(0, 1);
@@ -1320,7 +1264,6 @@ namespace RProject.EditorTools
             nameRt.sizeDelta = new Vector2(-36, 38);
             detailName = AddTMP(nameGo, theme.Font, "Item Name", 25, ColGold, TextAlignmentOptions.Center, FontStyles.Bold);
 
-            // Price & Qty Pill Row
             var metaRow = CreateUIObject("MetaRow", panel.transform);
             var metaRt = metaRow.GetComponent<RectTransform>();
             metaRt.anchorMin = new Vector2(0, 1);
@@ -1345,7 +1288,6 @@ namespace RProject.EditorTools
             qtyRt.offsetMax = Vector2.zero;
             detailQty = AddTMP(qtyGo, theme.Font, "x1", 17, ColIvory, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
 
-            // Description
             var descGo = CreateUIObject("ItemDesc", panel.transform);
             var descRt = descGo.GetComponent<RectTransform>();
             descRt.anchorMin = new Vector2(0, 1);
@@ -1357,7 +1299,6 @@ namespace RProject.EditorTools
             detailDesc.textWrappingMode = TextWrappingModes.Normal;
             detailDesc.overflowMode = TextOverflowModes.Ellipsis;
 
-            // Stats Card
             var statsCard = CreateUIObject("StatsCard", panel.transform);
             var statsRt = statsCard.GetComponent<RectTransform>();
             statsRt.anchorMin = Vector2.zero;
@@ -1374,7 +1315,6 @@ namespace RProject.EditorTools
             detailStats = AddTMP(statsTxtGo, theme.Font, "", 17, ColIvory, TextAlignmentOptions.TopLeft, FontStyles.Normal);
             detailStats.textWrappingMode = TextWrappingModes.Normal;
 
-            // Hidden/Optional Detail Mastery Row (managed dynamically by InventoryUI)
             var masteryHolder = CreateUIObject("MasteryHolder", panel.transform);
             var mRt = masteryHolder.GetComponent<RectTransform>();
             mRt.anchorMin = new Vector2(0, 0);
@@ -1399,7 +1339,6 @@ namespace RProject.EditorTools
             mTxtRt.offsetMax = Vector2.zero;
             detailMasteryText = AddTMP(mTxtGo, theme.Font, "", 14, ColGold, TextAlignmentOptions.MidlineRight, FontStyles.Bold);
 
-            // Use / Equip Button
             useButton = CreateStyledButton("UseButton", panel.transform, theme, "EQUIP / USE", ColBtnPrimary, 19, ColIvory);
             var useRt = useButton.GetComponent<RectTransform>();
             useRt.anchorMin = new Vector2(0.15f, 0);
@@ -1417,7 +1356,6 @@ namespace RProject.EditorTools
             var title = CreateSectionTitle("EquipmentTitle", rightCol.transform, theme, "EQUIPMENT");
             AnchorTopStretch(title, -10, 38);
 
-            // Paper-doll silhouette canvas inside EquipmentPanel
             var paperDoll = CreateUIObject("PaperDollArea", rightCol.transform);
             var pdRt = paperDoll.GetComponent<RectTransform>();
             pdRt.anchorMin = Vector2.zero;
@@ -1425,24 +1363,20 @@ namespace RProject.EditorTools
             pdRt.offsetMin = new Vector2(12, 54);
             pdRt.offsetMax = new Vector2(-12, -56);
 
-            // Faint center connecting cross / silhouette line
             var vertSpine = CreateUIObject("SpineLine", paperDoll.transform);
             var vsRt = vertSpine.GetComponent<RectTransform>();
             vsRt.anchorMin = new Vector2(0.5f, 0.12f);
             vsRt.anchorMax = new Vector2(0.5f, 0.88f);
             vsRt.sizeDelta = new Vector2(3, 0);
-            var vsImg = vertSpine.AddComponent<Image>();
-            vsImg.color = new Color(0.62f, 0.53f, 0.34f, 0.25f);
+            vertSpine.AddComponent<Image>().color = new Color(0.62f, 0.53f, 0.34f, 0.25f);
 
             var horizSpine = CreateUIObject("ArmLine", paperDoll.transform);
             var hsRt = horizSpine.GetComponent<RectTransform>();
             hsRt.anchorMin = new Vector2(0.18f, 0.57f);
             hsRt.anchorMax = new Vector2(0.82f, 0.57f);
             hsRt.sizeDelta = new Vector2(0, 3);
-            var hsImg = horizSpine.AddComponent<Image>();
-            hsImg.color = new Color(0.62f, 0.53f, 0.34f, 0.25f);
+            horizSpine.AddComponent<Image>().color = new Color(0.62f, 0.53f, 0.34f, 0.25f);
 
-            // 7 Paper-doll equipment slots cleanly positioned
             var slots = new List<EquipSlotMap>
             {
                 CreateEquipSlot("Helmet",    paperDoll.transform, theme, "HELMET",     new Vector2(0, 250),    EquipmentType.Helmet,     EquipSlot.None),
@@ -1457,7 +1391,6 @@ namespace RProject.EditorTools
             var equipMgr = rightCol.AddComponent<EquipmentManagerUI>();
             equipMgr.equipmentSlots = slots;
 
-            // Helpful interaction hint at bottom
             var hintGo = CreateUIObject("EquipHint", rightCol.transform);
             var hintRt = hintGo.GetComponent<RectTransform>();
             hintRt.anchorMin = new Vector2(0, 0);
@@ -1485,7 +1418,6 @@ namespace RProject.EditorTools
             cRt.anchoredPosition = anchoredPos;
             cRt.sizeDelta = new Vector2(106, 130);
 
-            // Socket frame button (104x104 at top)
             var socketBtnGo = CreateUIObject("SlotSocket", container.transform);
             var sbRt = socketBtnGo.GetComponent<RectTransform>();
             sbRt.anchorMin = new Vector2(0.5f, 1f);
@@ -1559,7 +1491,6 @@ namespace RProject.EditorTools
             GameObject canvasGo = GameObject.Find("Inventory_and_shop");
             if (canvasGo == null)
             {
-                // Fallback search even if inactive
                 foreach (var rootGo in locScene.GetRootGameObjects())
                 {
                     if (rootGo.name == "Inventory_and_shop")
@@ -1587,7 +1518,7 @@ namespace RProject.EditorTools
                 {
                     if (PrefabUtility.IsPartOfPrefabInstance(shopTf.gameObject))
                         PrefabUtility.RevertPrefabInstance(shopTf.gameObject, InteractionMode.AutomatedAction);
-                    shopTf.gameObject.SetActive(false); // Hidden in edit mode so InventoryPanel can be inspected cleanly
+                    shopTf.gameObject.SetActive(false);
                     EditorUtility.SetDirty(shopTf.gameObject);
                 }
 
@@ -1596,8 +1527,17 @@ namespace RProject.EditorTools
                 {
                     if (PrefabUtility.IsPartOfPrefabInstance(invTf.gameObject))
                         PrefabUtility.RevertPrefabInstance(invTf.gameObject, InteractionMode.AutomatedAction);
-                    invTf.gameObject.SetActive(true); // Awake() hides it on Play; visible in Scene view for inspection
+                    invTf.gameObject.SetActive(true);
                     EditorUtility.SetDirty(invTf.gameObject);
+                }
+
+                Transform forgeTf = canvasGo.transform.Find("Panel_Forge");
+                if (forgeTf != null)
+                {
+                    if (PrefabUtility.IsPartOfPrefabInstance(forgeTf.gameObject))
+                        PrefabUtility.RevertPrefabInstance(forgeTf.gameObject, InteractionMode.AutomatedAction);
+                    forgeTf.gameObject.SetActive(false);
+                    EditorUtility.SetDirty(forgeTf.gameObject);
                 }
             }
             else
@@ -1826,7 +1766,6 @@ namespace RProject.EditorTools
             sr.movementType = ScrollRect.MovementType.Elastic;
             sr.scrollSensitivity = 36f;
 
-            // Viewport
             var viewport = CreateUIObject("Viewport", root.transform);
             StretchFull(viewport, 0, 14, 0, 0);
             var vpImg = viewport.AddComponent<Image>();
@@ -1835,7 +1774,6 @@ namespace RProject.EditorTools
             var mask = viewport.AddComponent<Mask>();
             mask.showMaskGraphic = false;
 
-            // Content
             var content = CreateUIObject("Content", viewport.transform);
             var cRt = content.GetComponent<RectTransform>();
             cRt.anchorMin = new Vector2(0, 1);
@@ -1844,7 +1782,6 @@ namespace RProject.EditorTools
             cRt.anchoredPosition = Vector2.zero;
             cRt.sizeDelta = Vector2.zero;
 
-            // Styled Vertical Scrollbar
             var sbGo = CreateUIObject("Scrollbar Vertical", root.transform);
             var sbRt = sbGo.GetComponent<RectTransform>();
             sbRt.anchorMin = new Vector2(1, 0);

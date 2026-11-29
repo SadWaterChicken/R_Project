@@ -50,10 +50,16 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
-        // Prevent Shop and Inventory modals overlapping or desyncing CursorManager
+        // Prevent Shop, Inventory, and Forge modals overlapping or desyncing CursorManager
         if (Inventory.Instance != null && Inventory.Instance.inventoryUIReference != null)
         {
             Inventory.Instance.inventoryUIReference.ForceClose();
+        }
+
+        var forgeUi = FindAnyObjectByType<ForgeUI>();
+        if (forgeUi != null && forgeUi.IsOpen)
+        {
+            forgeUi.ForceClose();
         }
 
         bool wasAlreadyOpen = shopUI.gameObject.activeSelf;
