@@ -27,7 +27,7 @@ public class EquipmentManagerUI : MonoBehaviour
         if (Inventory.Instance != null)
         {
             Inventory.Instance.OnInventoryChanged += RefreshUI;
-            Inventory.Instance.OnItemEquipChanged += (item, isEquipped) => RefreshUI();
+            Inventory.Instance.OnItemEquipChanged += HandleEquipChanged;
         }
 
         // Gắn sự kiện bấm vào ô để tháo đồ và chèn script DropHandler
@@ -36,14 +36,23 @@ public class EquipmentManagerUI : MonoBehaviour
             if (slot.slotButton != null)
             {
                 EquipSlotMap currentSlot = slot; // Capture variable for closure
+                slot.slotButton.onClick.RemoveAllListeners();
                 slot.slotButton.onClick.AddListener(() => OnSlotClicked(currentSlot));
 
                 // NEW: Tự động chèn kịch bản "Hứng đồ" (DropHandler) vào UI
-                var dropHandler = slot.slotButton.gameObject.AddComponent<EquipSlotDropHandler>();
-                dropHandler.Setup(currentSlot);
+                if (slot.slotButton.gameObject.GetComponent<EquipSlotDropHandler>() == null)
+                {
+                    var dropHandler = slot.slotButton.gameObject.AddComponent<EquipSlotDropHandler>();
+                    dropHandler.Setup(currentSlot);
+                }
             }
         }
 
+        RefreshUI();
+    }
+
+    private void OnEnable()
+    {
         RefreshUI();
     }
 
@@ -52,7 +61,13 @@ public class EquipmentManagerUI : MonoBehaviour
         if (Inventory.Instance != null)
         {
             Inventory.Instance.OnInventoryChanged -= RefreshUI;
+            Inventory.Instance.OnItemEquipChanged -= HandleEquipChanged;
         }
+    }
+
+    private void HandleEquipChanged(ItemData item, bool isEquipped)
+    {
+        RefreshUI();
     }
 
     public void RefreshUI()
@@ -90,8 +105,10 @@ public class EquipmentManagerUI : MonoBehaviour
                     Sprite itemSprite = Resources.Load<Sprite>(item.iconPath);
                     if (itemSprite != null)
                     {
+                        slot.iconImage.enabled = true;
                         slot.iconImage.sprite = itemSprite;
                         slot.iconImage.color = Color.white; // Hiện hình lên
+                        slot.iconImage.preserveAspect = true;
                     }
                 }
             }

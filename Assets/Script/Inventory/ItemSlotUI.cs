@@ -12,10 +12,15 @@ public class ItemSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDr
     public Image icon;
     public TextMeshProUGUI qtyText;
     public TextMeshProUGUI masteryText;
+    public GameObject equippedBadge;
+    public GameObject selectedHighlight;
+    public GameObject emptyIconFallback;
     public Button button;
 
     private ItemData currentItem;
     private int quantity;
+
+    public ItemData CurrentItem => currentItem;
 
     // Gán dữ liệu hiển thị
     public void SetItem(ItemData item, int qty)
@@ -41,6 +46,7 @@ public class ItemSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDr
                 var sprite = Resources.Load<Sprite>(item.iconPath);
                 icon.sprite = sprite;
                 icon.color = sprite != null ? Color.white : new Color(1, 1, 1, 0);
+                icon.preserveAspect = true;
             }
             else
             {
@@ -49,13 +55,27 @@ public class ItemSlotUI : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDr
             }
         }
 
+        if (emptyIconFallback != null)
+            emptyIconFallback.SetActive(item != null && (icon == null || icon.sprite == null));
+
         if (qtyText != null)
-            qtyText.text = item != null && qty > 1 ? qty.ToString() : "";
+            qtyText.text = item != null && qty > 1 ? $"x{qty}" : "";
+
+        if (equippedBadge != null)
+            equippedBadge.SetActive(item != null && item.equipped);
+
+        SetSelected(false);
 
         if (masteryText != null)
         {
             masteryText.text = "";
         }
+    }
+
+    public void SetSelected(bool selected)
+    {
+        if (selectedHighlight != null)
+            selectedHighlight.SetActive(selected);
     }
 
     // Xử lý khi click item trong inventory

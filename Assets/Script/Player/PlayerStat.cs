@@ -358,6 +358,8 @@ public class PlayerStat : CharacterStats
     }
 
     // ─── Economy ────────────────────────────────────────────────────────────────
+    public static event Action<int> OnGoldChanged;
+
     public int GetGold()
     {
         return gold;
@@ -372,6 +374,18 @@ public class PlayerStat : CharacterStats
             gold += finalAmount;
             Debug.Log($"[PlayerStat] Added {finalAmount} gold (base: {amount}, multiplier: {multiplier}x). Total: {gold}");
             SavePlayerStats();
+            OnGoldChanged?.Invoke(gold);
+        }
+    }
+
+    public void AddRawGold(int amount)
+    {
+        if (amount > 0)
+        {
+            gold += amount;
+            Debug.Log($"[PlayerStat] Added {amount} raw gold. Total: {gold}");
+            SavePlayerStats();
+            OnGoldChanged?.Invoke(gold);
         }
     }
 
@@ -382,6 +396,7 @@ public class PlayerStat : CharacterStats
         gold -= amount;
         Debug.Log($"[PlayerStat] Spent {amount} gold. Remaining: {gold}");
         SavePlayerStats();
+        OnGoldChanged?.Invoke(gold);
         return true;
     }
 
@@ -522,6 +537,7 @@ public class PlayerStat : CharacterStats
                 this.currentEnergyCubes = data.currentEnergyCubes;
 
                 Debug.Log("[PlayerStat] Loaded stats from: " + path);
+                OnGoldChanged?.Invoke(this.gold);
             }
         }
         else

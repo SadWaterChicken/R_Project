@@ -5430,15 +5430,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3871748760799075672, guid: f800d3501114d09408b44c8fdbc9126f, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -1669.3689
+      value: -1771.66
       objectReference: {fileID: 0}
     - target: {fileID: 3871748760799075672, guid: f800d3501114d09408b44c8fdbc9126f, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -903.55023
+      value: -967.37
       objectReference: {fileID: 0}
     - target: {fileID: 3871748760799075672, guid: f800d3501114d09408b44c8fdbc9126f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 347.0007
+      value: 153.6
       objectReference: {fileID: 0}
     - target: {fileID: 4260647906194552419, guid: f800d3501114d09408b44c8fdbc9126f, type: 3}
       propertyPath: m_Pivot.x
@@ -5663,6 +5663,17 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 823186003}
   m_CullTransparentMesh: 1
+--- !u!114 &899462411 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 8226673103193480256, guid: f33edfff596a2cf438860b10b4061286, type: 3}
+  m_PrefabInstance: {fileID: 1018508364701988811}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: afdb82c1d8e0f90498948aecc6339ccd, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerCombatStateMachine
 --- !u!1 &903690856
 GameObject:
   m_ObjectHideFlags: 0
@@ -19592,6 +19603,10 @@ PrefabInstance:
       propertyPath: dialogueUI
       value: 
       objectReference: {fileID: 275966607}
+    - target: {fileID: 7178744183335445613, guid: f33edfff596a2cf438860b10b4061286, type: 3}
+      propertyPath: playerCombatStateMachine
+      value: 
+      objectReference: {fileID: 899462411}
     - target: {fileID: 7439693157234067329, guid: f33edfff596a2cf438860b10b4061286, type: 3}
       propertyPath: m_LocalPosition.x
       value: 81.34

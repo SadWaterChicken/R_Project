@@ -1,6 +1,4 @@
 using UnityEngine;
-using TMPro;
-using UnityEngine.UI; // Add this if not present
 
 public class ShopManager : MonoBehaviour
 {
@@ -8,10 +6,9 @@ public class ShopManager : MonoBehaviour
     public PlayerStat playerStat;
 
     private ShopDataJson currentShop;
-    private ItemData currentDetailItem; // Track item đang được hiển thị
 
-    // Add this field to fix CS0103
-    [SerializeField] private Button useButton;
+    public bool IsShopOpen => shopUI != null && shopUI.gameObject.activeSelf;
+    public ShopDataJson CurrentShop => currentShop;
 
     private void Awake()
     {
@@ -28,6 +25,8 @@ public class ShopManager : MonoBehaviour
     private void OnDisable()
     {
         CursorManager.OnCloseAllUI -= CloseShop;
+        if (Inventory.Instance != null)
+            Inventory.Instance.OnInventoryChanged -= HandleInventoryChanged;
     }
 
     public void OpenShopFromJsonTextAsset(TextAsset textAsset)
@@ -42,7 +41,6 @@ public class ShopManager : MonoBehaviour
         currentShop = shop;
         if (shopUI == null) { Debug.LogWarning("ShopUI not assigned."); return; }
 
-        // Ensure playerStat is set before initializing UI
         if (playerStat == null)
             playerStat = PlayerStat.Instance;
 
@@ -52,11 +50,25 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
+        // Prevent Shop and Inventory modals overlapping or desyncing CursorManager
+        if (Inventory.Instance != null && Inventory.Instance.inventoryUIReference != null)
+        {
+            Inventory.Instance.inventoryUIReference.ForceClose();
+        }
+
+        bool wasAlreadyOpen = shopUI.gameObject.activeSelf;
+
         shopUI.Init(this, playerStat);
         shopUI.PopulateShop(shop);
         shopUI.gameObject.SetActive(true);
-        
-        if (CursorManager.Instance != null)
+
+        if (Inventory.Instance != null)
+        {
+            Inventory.Instance.OnInventoryChanged -= HandleInventoryChanged;
+            Inventory.Instance.OnInventoryChanged += HandleInventoryChanged;
+        }
+
+        if (!wasAlreadyOpen && CursorManager.Instance != null)
         {
             CursorManager.Instance.SetUIOpen(true);
         }
@@ -64,6 +76,9 @@ public class ShopManager : MonoBehaviour
 
     public void CloseShop()
     {
+        if (Inventory.Instance != null)
+            Inventory.Instance.OnInventoryChanged -= HandleInventoryChanged;
+
         if (shopUI != null && shopUI.gameObject.activeSelf)
         {
             shopUI.gameObject.SetActive(false);
@@ -74,6 +89,15 @@ public class ShopManager : MonoBehaviour
         }
     }
 
+    private void HandleInventoryChanged()
+    {
+        if (IsShopOpen)
+        {
+            shopUI.Refresh();
+            shopUI.RefreshSelectedItemState();
+        }
+    }
+
     public void BuyItem(ItemData item)
     {
         if (item == null) return;
@@ -81,75 +105,67 @@ public class ShopManager : MonoBehaviour
 
         if (!playerStat.SpendGold(item.price))
         {
-            Debug.Log("Not enough gold!");
+            shopUI?.ShowFeedback("Not enough Gold!", false);
             return;
         }
 
-        // Preserve modifiers when adding to inventory
         Inventory.Instance?.AddItem(item.Clone(1));
 
-        shopUI.UpdateGoldText(playerStat.GetGold());
+        if (shopUI != null)
+        {
+            shopUI.UpdateGoldText(playerStat.GetGold());
+            shopUI.Refresh();
+            shopUI.RefreshSelectedItemState();
+            shopUI.ShowFeedback($"Purchased {item.itemName} (-{item.price:N0} G)", true);
+        }
     }
 
-    public void SellItem(ItemData item)
+    public void SellItem(ItemData item, bool exactInstanceOnly = false)
     {
         if (item == null) return;
         if (playerStat == null) { Debug.LogError("PlayerStat is null in ShopManager"); return; }
         if (Inventory.Instance == null) { Debug.LogError("Inventory is null"); return; }
 
-        // Check if player has this item
-        var inventoryItem = Inventory.Instance.ownedItems.Find(x => x.itemID == item.itemID);
+        ItemData inventoryItem = null;
+        if (exactInstanceOnly || Inventory.Instance.ownedItems.Contains(item))
+        {
+            if (Inventory.Instance.ownedItems.Contains(item))
+                inventoryItem = item;
+        }
+        else
+        {
+            // Never sell an equipped item when selling by catalog template; prefer unequipped spares first
+            inventoryItem = Inventory.Instance.ownedItems.Find(x => x.itemID == item.itemID && !x.equipped);
+        }
+
         if (inventoryItem == null)
         {
-            Debug.Log("Item not in inventory!");
+            bool hasEquippedOnly = Inventory.Instance.ownedItems.Exists(x => x.itemID == item.itemID && x.equipped);
+            shopUI?.ShowFeedback(hasEquippedOnly ? "Unequip item before selling!" : "No spare item to sell!", false);
             return;
         }
 
-        // Remove 1 item from inventory
-        Inventory.Instance.RemoveItem(inventoryItem, 1);
-
-        // Add gold (sell for half price or configurable)
-        int sellPrice = Mathf.RoundToInt(item.price * 0.5f); // 50% of buy price
-        playerStat.AddGold(sellPrice);
-
-        // Update UI
-        shopUI.UpdateGoldText(playerStat.GetGold());
-        Debug.Log($"Sold {item.itemName} for {sellPrice} gold");
-    }
-
-    private void UpdateUseButtonText(ItemData item)
-    {
-        if (useButton == null) return;
-
-        var label = useButton.GetComponentInChildren<TMP_Text>();
-        if (label != null)
+        if (inventoryItem.equipped)
         {
-            label.text = item.equipped ? "Unequip" : "Use";
+            shopUI?.ShowFeedback("Unequip item before selling!", false);
+            return;
+        }
+
+        int sellPrice = Mathf.RoundToInt(inventoryItem.price * 0.5f);
+        if (!Inventory.Instance.RemoveItem(inventoryItem, 1))
+        {
+            shopUI?.ShowFeedback("Could not sell item.", false);
+            return;
+        }
+
+        playerStat.AddRawGold(sellPrice);
+
+        if (shopUI != null)
+        {
+            shopUI.UpdateGoldText(playerStat.GetGold());
+            shopUI.Refresh();
+            shopUI.RefreshSelectedItemState();
+            shopUI.ShowFeedback($"Sold {inventoryItem.itemName} (+{sellPrice:N0} G)", true);
         }
     }
-
-    private void OnUseButtonClicked(ItemData item)
-    {
-        if (item == null || Inventory.Instance == null) return;
-
-        // Toggle equip
-        Inventory.Instance.ToggleEquip(item);
-
-        // ← QUAN TRỌNG: Update button text ngay lập tức
-        UpdateUseButtonText(item);
-    }
-
-    // Refresh detail panel nếu đang mở
-    // (This code block should be inside a method, not at class scope. If you need help with this, please clarify.)
-    // if (detailPanel != null && detailPanel.activeSelf && currentDetailItem != null)
-    // {
-    //     var updatedItem = Inventory.Instance.ownedItems.Find(x => x.itemID == currentDetailItem.itemID);
-    //     if (updatedItem != null)
-    //     {
-    //         ShowDetail(updatedItem);
-    //     }
-    // }
-    // currentDetailItem = item; // Lưu item
-    // useButton.onClick.AddListener(() => OnUseButtonClicked(item)); // Đổi listener
-    // UpdateUseButtonText(item); // Update text
 }
